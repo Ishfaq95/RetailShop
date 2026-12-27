@@ -1,0 +1,30 @@
+{
+  "name": "retail-shop-management",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Multi-tenant retail and shop management SaaS",
+  "engines": {
+    "node": ">=20 <25"
+  },
+  "workspaces": [
+    "apps/backend",
+    "apps/mobile",
+    "apps/web",
+    "packages/shared"
+  ],
+  "scripts": {
+    "dev:backend": "npm run dev --workspace=@retail/backend",
+    "dev:mobile": "npm start --workspace=@retail/mobile",
+    "dev:web": "npm run dev --workspace=@retail/web",
+    "mongo:local": "node scripts/start-local-mongo.mjs",
+    "backup": "node scripts/backup.mjs",
+    "restore": "node scripts/restore.mjs",
+    "load:check": "node scripts/load-check.mjs",
+    "test:e2e": "npm run test:e2e --workspace=@retail/web",
+    "build": "npm run build --workspace=@retail/shared && npm run build --workspace=@retail/backend && npm run build --workspace=@retail/web",
+    "ci": "npm run typecheck && npm test && npm run build",
+    "test": "npm run test --workspace=@retail/backend && npm run test --workspace=@retail/mobile && npm run test --workspace=@retail/web",
+    "lint": "npm run lint --workspace=@retail/shared && npm run lint --workspace=@retail/backend && npm run lint --workspace=@retail/mobile && npm run lint --workspace=@retail/web",
+    "typecheck": "npm run typecheck --workspace=@retail/shared && npm run typecheck --workspace=@retail/backend && npm run typecheck --workspace=@retail/mobile && npm run typecheck --workspace=@retail/web"
+  }
+}
