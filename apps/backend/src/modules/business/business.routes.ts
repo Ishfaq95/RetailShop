@@ -22,6 +22,7 @@ import {
 } from "../../middleware/tenant.js";
 import { validateBody } from "../../middleware/validate.js";
 import type { AuthService } from "../auth/auth.service.js";
+import type { PaymentService } from "../payments/payment.service.js";
 import type { BusinessService } from "./business.service.js";
 
 export function createBusinessRouter(authService: AuthService, businessService: BusinessService) {
@@ -117,7 +118,7 @@ export function createBusinessRouter(authService: AuthService, businessService: 
   return router;
 }
 
-export function createPublicShopRouter(businessService: BusinessService) {
+export function createPublicShopRouter(businessService: BusinessService, paymentService: PaymentService) {
   const router = Router();
   router.get(
     "/shops",
@@ -140,7 +141,14 @@ export function createPublicShopRouter(businessService: BusinessService) {
       if (!slug) {
         throw new AppError(ErrorCode.VALIDATION_ERROR, "Shop slug is required");
       }
-      sendData(res, await businessService.getPublicShop(slug));
+      const shop = await businessService.getPublicShop(slug);
+      sendData(res, {
+        ...shop,
+        payments: {
+          jazzcash: paymentService.jazzcashConfigured(),
+          easypaisa: paymentService.easypaisaConfigured(),
+        },
+      });
     }),
   );
   return router;

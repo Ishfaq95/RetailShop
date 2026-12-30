@@ -117,6 +117,13 @@ describe("catalogue, units, and prices", () => {
     expect(product.status).toBe(201);
     const variantId = product.body.data.variants[0].id as string;
 
+    const extraVariant = await request(server)
+      .post(`/api/v1/products/${product.body.data.id}/variants`)
+      .set("Authorization", `Bearer ${token}`)
+      .send({ sku: "RICE-5KG", defaultPriceMinor: 110000, costMinor: 85000 });
+    expect(extraVariant.status).toBe(201);
+    expect(extraVariant.body.data.sku).toBe("RICE-5KG");
+
     const duplicate = await request(server)
       .post("/api/v1/products")
       .set("Authorization", `Bearer ${token}`)
@@ -201,6 +208,10 @@ describe("catalogue, units, and prices", () => {
       password: "Password123",
     });
     const cashierToken = cashierLogin.body.data.tokens.accessToken as string;
+    const cashierAccess = await request(server).get("/api/v1/access").set("Authorization", `Bearer ${cashierToken}`);
+    expect(cashierAccess.body.data.permissions).not.toContain("catalog.read");
+    expect(cashierAccess.body.data.permissions).not.toContain("catalog.manage");
+    expect(cashierAccess.body.data.permissions).not.toContain("inventory.read");
 
     const readable = await request(server).get("/api/v1/products").set("Authorization", `Bearer ${cashierToken}`);
     expect(readable.status).toBe(200);

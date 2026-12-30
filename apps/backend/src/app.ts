@@ -1,6 +1,6 @@
 import cors from "cors";
 import express from "express";
-import rateLimit from "express-rate-limit";
+import rateLimit, { type Store } from "express-rate-limit";
 import helmet from "helmet";
 import { pinoHttp } from "pino-http";
 import swaggerUi from "swagger-ui-express";
@@ -44,6 +44,7 @@ import { createAccountingRouter } from "./modules/accounting/accounting.routes.j
 import { ReportService } from "./modules/reports/report.service.js";
 import { createReportRouter } from "./modules/reports/report.routes.js";
 import { LocalDiskStorage } from "./modules/storage/localDiskStorage.js";
+import type { ObjectStorage } from "./modules/storage/objectStorage.js";
 import { NotificationService } from "./modules/notifications/notification.service.js";
 import { createNotificationRouter } from "./modules/notifications/notification.routes.js";
 import { createPushProvider } from "./modules/notifications/push.provider.js";
@@ -57,11 +58,15 @@ export type AppLocals = {
   orderService: OrderService;
 };
 
-export function createApp(env: Env, logger: Logger) {
+export function createApp(
+  env: Env,
+  logger: Logger,
+  options: { storage?: ObjectStorage; authRateLimitStore?: Store } = {},
+) {
   const app = express();
   const authService = new AuthService(env);
   const roleService = new RoleService();
-  const storage = new LocalDiskStorage(env.STORAGE_DIR);
+  const storage = options.storage ?? new LocalDiskStorage(env.STORAGE_DIR);
   const accountingService = new AccountingService(storage);
   const reportService = new ReportService(accountingService);
   const businessService = new BusinessService(roleService, accountingService);
@@ -165,6 +170,7 @@ export function createApp(env: Env, logger: Logger) {
     standardHeaders: true,
     legacyHeaders: false,
     handler: rateLimitHandler("Too many authentication attempts"),
+    ...(options.authRateLimitStore ? { store: options.authRateLimitStore } : {}),
   });
   const publicLimiter = rateLimit({
     windowMs: env.PUBLIC_RATE_LIMIT_WINDOW_MS,
@@ -181,7 +187,12 @@ export function createApp(env: Env, logger: Logger) {
     handler: rateLimitHandler("Too many webhook requests"),
   });
 
-  app.use("/api/v1/auth", authLimiter, createAuthRouter(authService, businessService));
+  app.use("/api/v1/auth/register", authLimiter);
+  app.use("/api/v1/auth/login", authLimiter);
+  app.use("/api/v1/auth/refresh", authLimiter);
+  app.use("/api/v1/auth/password/forgot", authLimiter);
+  app.use("/api/v1/auth/password/reset", authLimiter);
+  app.use("/api/v1/auth", createAuthRouter(authService, businessService));
   app.use("/api/v1", createBusinessRouter(authService, businessService));
   app.use("/api/v1", createStaffRouter(authService, businessService, staffService, roleService));
   app.use("/api/v1", createCatalogRouter(authService, businessService, catalogService));
@@ -189,7 +200,7 @@ export function createApp(env: Env, logger: Logger) {
   app.use("/api/v1", createPurchasingRouter(authService, businessService, purchasingService));
   app.use("/api/v1", createCustomerRouter(authService, businessService, customerService));
   app.use("/api/v1", createSaleRouter(authService, businessService, saleService));
-  app.use("/api/v1", createCustomerOrderRouter(authService, orderService, customerService));
+  app.use("/api/v1", createCustomerOrderRouter(authService, orderService, customerService, paymentService));
   app.use("/api/v1", createStaffOrderRouter(authService, businessService, orderService, deliveryService));
   app.use("/api/v1", createDeliveryRouter(authService, businessService, deliveryService));
   app.use("/api/v1", createPaymentRouter(authService, businessService, paymentService));
@@ -200,7 +211,7 @@ export function createApp(env: Env, logger: Logger) {
   app.use("/api/v1", createPaymentWebhookRouter(paymentService));
   app.use("/api/v1", createAccountingRouter(authService, businessService, accountingService));
   app.use("/api/v1", createReportRouter(authService, businessService, reportService));
-  app.use("/api/v1/public", publicLimiter, createPublicShopRouter(businessService));
+  app.use("/api/v1/public", publicLimiter, createPublicShopRouter(businessService, paymentService));
   app.use("/api/v1/public", publicLimiter, createPublicCatalogRouter(catalogService, businessService, inventoryService));
   app.use("/api/v1/platform", createPlatformRouter(authService, businessService));
   app.use("/api/v1", createNotificationRouter(authService, notificationService));

@@ -228,11 +228,11 @@ describe("customer carts and orders", () => {
     expect(afterExpire.body.data[0].reserved).toBe("1");
     expect(afterExpire.body.data[0].onHand).toBe("2");
 
-    const processing = await request(server)
+    const ready = await request(server)
       .post(`/api/v1/orders/${created.body.data.id}/status`)
       .set("Authorization", `Bearer ${owner}`)
-      .send({ status: "processing" });
-    expect(processing.body.data.status).toBe("processing");
+      .send({ status: "ready" });
+    expect(ready.body.data.status).toBe("ready");
 
     const cancelled = await request(server)
       .post(`/api/v1/orders/${created.body.data.id}/cancel`)

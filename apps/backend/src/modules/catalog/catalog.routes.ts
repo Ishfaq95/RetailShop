@@ -10,13 +10,14 @@ import {
   setPriceSchema,
   updateCategorySchema,
   updateProductSchema,
+  variantInputSchema,
 } from "@retail/shared";
 import { AppError } from "../../http/appError.js";
 import { readLimit, readPage, readSearch } from "../../http/pagination.js";
 import { sendData } from "../../http/response.js";
 import { asyncHandler } from "../../middleware/asyncHandler.js";
 import { requireAuth } from "../../middleware/auth.js";
-import { requirePermission, requireTenant, requireWritableBusiness } from "../../middleware/tenant.js";
+import { requireAnyPermission, requirePermission, requireTenant, requireWritableBusiness } from "../../middleware/tenant.js";
 import { validateBody } from "../../middleware/validate.js";
 import type { AuthService } from "../auth/auth.service.js";
 import type { BusinessService } from "../business/business.service.js";
@@ -41,7 +42,7 @@ export function createCatalogRouter(
     "/categories",
     auth,
     tenant,
-    requirePermission(Permission.CATALOG_READ),
+    requireAnyPermission(Permission.CATALOG_READ, Permission.POS_SELL),
     asyncHandler(async (req, res) => {
       sendData(res, await catalogService.listCategories(req.tenant!.businessId));
     }),
@@ -116,7 +117,7 @@ export function createCatalogRouter(
     "/products",
     auth,
     tenant,
-    requirePermission(Permission.CATALOG_READ),
+    requireAnyPermission(Permission.CATALOG_READ, Permission.POS_SELL),
     asyncHandler(async (req, res) => {
       const page = readPage(req.query.page);
       const limit = readLimit(req.query.limit);
@@ -133,7 +134,7 @@ export function createCatalogRouter(
     "/products/:id",
     auth,
     tenant,
-    requirePermission(Permission.CATALOG_READ),
+    requireAnyPermission(Permission.CATALOG_READ, Permission.POS_SELL),
     asyncHandler(async (req, res) => {
       const productId = req.params.id;
       if (!productId) throw new AppError(ErrorCode.VALIDATION_ERROR, "Product id is required");
@@ -162,6 +163,19 @@ export function createCatalogRouter(
       const productId = req.params.id;
       if (!productId) throw new AppError(ErrorCode.VALIDATION_ERROR, "Product id is required");
       sendData(res, await catalogService.updateProduct(req.tenant!.businessId, productId, req.body));
+    }),
+  );
+  router.post(
+    "/products/:id/variants",
+    auth,
+    tenant,
+    requireWritableBusiness,
+    requirePermission(Permission.CATALOG_MANAGE),
+    validateBody(variantInputSchema),
+    asyncHandler(async (req, res) => {
+      const productId = req.params.id;
+      if (!productId) throw new AppError(ErrorCode.VALIDATION_ERROR, "Product id is required");
+      sendData(res, await catalogService.addVariant(req.tenant!.businessId, req.auth!.userId, productId, req.body), {}, 201);
     }),
   );
   router.post(
@@ -194,7 +208,7 @@ export function createCatalogRouter(
     "/files/:id",
     auth,
     tenant,
-    requirePermission(Permission.CATALOG_READ),
+    requireAnyPermission(Permission.CATALOG_READ, Permission.POS_SELL),
     asyncHandler(async (req, res) => {
       const fileId = req.params.id;
       if (!fileId) throw new AppError(ErrorCode.VALIDATION_ERROR, "File id is required");

@@ -10,6 +10,7 @@ type Customer = { id: string; name: string; receivableMinor: number; walletMinor
 type Payment = { id: string; method: string; status: string; amountMinor: number; customerId: string };
 type Refund = { id: string; amountMinor: number; method: string; reason: string };
 type Delivery = { id: string; status: string; type: string; orderId: string };
+type StaffRow = { id: string; status: string; user: { name: string } | null };
 type Expense = { id: string; amountMinor: number; incurredOn: string; paymentAccount: string };
 type CashSession = { id: string; status: string; openingFloatMinor: number; varianceMinor?: number | null };
 type Account = { code: string; name: string; type: string };
@@ -308,7 +309,13 @@ export function PaymentsPage({ access }: { access: Access }) {
 export function DeliveryPage({ access }: { access: Access }) {
   const client = useQueryClient();
   const jobs = useQuery({ queryKey: ["deliveries"], queryFn: () => apiGet<Delivery[]>("/deliveries") });
+  const staff = useQuery({
+    queryKey: ["staff"],
+    enabled: access.permissions.includes("staff.read") && access.permissions.includes("delivery.manage"),
+    queryFn: () => apiGet<StaffRow[]>("/staff"),
+  });
   const [error, setError] = useState<string | null>(null);
+  const [assignee, setAssignee] = useState<Record<string, string>>({});
 
   return (
     <Page title="Delivery">
@@ -321,49 +328,71 @@ export function DeliveryPage({ access }: { access: Access }) {
               <td>{job.type}</td>
               <td>{job.status}</td>
               <td className="row-actions">
-                {access.permissions.includes("delivery.manage") ? (
+                {access.permissions.includes("delivery.manage") && job.status !== "completed" && job.status !== "cancelled" ? (
+                  <>
+                    <Select
+                      value={assignee[job.id] ?? ""}
+                      onChange={(event) => setAssignee((current) => ({ ...current, [job.id]: event.target.value }))}
+                    >
+                      <option value="">Assign staff</option>
+                      {(staff.data ?? [])
+                        .filter((row) => row.status === "active")
+                        .map((row) => (
+                          <option key={row.id} value={row.id}>
+                            {row.user?.name ?? row.id}
+                          </option>
+                        ))}
+                    </Select>
+                    <Button
+                      className="secondary"
+                      onClick={async () => {
+                        const membershipId = assignee[job.id];
+                        if (!membershipId) {
+                          setError("Choose a staff member to assign.");
+                          return;
+                        }
+                        try {
+                          await apiSend("post", `/deliveries/${job.id}/assign`, { membershipId });
+                          await client.invalidateQueries({ queryKey: ["deliveries"] });
+                        } catch (err) {
+                          setError(apiMessage(err));
+                        }
+                      }}
+                    >
+                      Assign
+                    </Button>
+                  </>
+                ) : null}
+                {job.status !== "completed" && job.status !== "cancelled" ? (
                   <Button
                     className="secondary"
                     onClick={async () => {
-                      const membershipId = window.prompt("Staff membership id");
-                      if (!membershipId) return;
                       try {
-                        await apiSend("post", `/deliveries/${job.id}/assign`, { membershipId });
+                        await apiSend("post", `/deliveries/${job.id}/complete`, {});
                         await client.invalidateQueries({ queryKey: ["deliveries"] });
                       } catch (err) {
                         setError(apiMessage(err));
                       }
                     }}
                   >
-                    Assign
+                    Complete
                   </Button>
                 ) : null}
-                <Button
-                  className="secondary"
-                  onClick={async () => {
-                    try {
-                      await apiSend("post", `/deliveries/${job.id}/complete`, {});
-                      await client.invalidateQueries({ queryKey: ["deliveries"] });
-                    } catch (err) {
-                      setError(apiMessage(err));
-                    }
-                  }}
-                >
-                  Complete
-                </Button>
-                <Button
-                  className="secondary"
-                  onClick={async () => {
-                    try {
-                      await apiSend("post", `/deliveries/${job.id}/fail`, { reason: "Failed from website" });
-                      await client.invalidateQueries({ queryKey: ["deliveries"] });
-                    } catch (err) {
-                      setError(apiMessage(err));
-                    }
-                  }}
-                >
-                  Fail
-                </Button>
+                {job.type === "delivery" && job.status !== "completed" && job.status !== "cancelled" ? (
+                  <Button
+                    className="secondary"
+                    onClick={async () => {
+                      try {
+                        await apiSend("post", `/deliveries/${job.id}/fail`, { reason: "Failed from website" });
+                        await client.invalidateQueries({ queryKey: ["deliveries"] });
+                      } catch (err) {
+                        setError(apiMessage(err));
+                      }
+                    }}
+                  >
+                    Fail
+                  </Button>
+                ) : null}
                 <Input
                   type="file"
                   accept="image/*"
@@ -396,6 +425,7 @@ export function ExpensesPage() {
   return (
     <Page title="Expenses">
       {error ? <Banner tone="error">{error}</Banner> : null}
+      {(categories.data ?? []).length === 0 ? <Banner tone="info">Add a category before recording an expense.</Banner> : null}
       <form
         className="card"
         style={{ width: "100%", marginBottom: 16 }}
@@ -474,7 +504,9 @@ export function ExpensesPage() {
         <Field label="Attachment">
           <Input name="file" type="file" />
         </Field>
-        <Button type="submit">Record expense</Button>
+        <Button type="submit" disabled={(categories.data ?? []).length === 0}>
+          Record expense
+        </Button>
       </form>
       <QueryState loading={expenses.isLoading} error={queryError(expenses.error)} empty={(expenses.data ?? []).length === 0}>
         <Table headers={["Date", "Amount", "Account"]}>

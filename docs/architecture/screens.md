@@ -6,11 +6,20 @@ Phase 18 added website skip-to-content, keyboard focus styles, an offline banner
 
 ## Web — public and auth
 
-- Login
-- Register business
-- Accept staff invite
-- Forgot / reset password
-- Session expired
+- Owner/staff login, register business, accept staff invite, forgot / reset password, session expired
+- Customer login, register, forgot / reset password
+
+## Web — customer
+
+- Shop list on visit
+- After a shop is chosen: Menu, Cart, Info, and Account tabs
+- Product detail and checkout
+- Branch address and delivery rules
+- Shop account with wallet and receivable shown separately
+- COD, pay-at-shop, JazzCash, and Easypaisa
+- JazzCash and Easypaisa open the hosted payment page
+- Order confirmation, status history, and order history
+- Account and notifications inbox
 
 ## Web — owner and staff
 

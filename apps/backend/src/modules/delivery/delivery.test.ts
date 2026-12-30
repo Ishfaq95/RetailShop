@@ -175,10 +175,6 @@ describe("pickup and delivery operations", () => {
     await request(server)
       .post(`/api/v1/orders/${created.body.data.id}/status`)
       .set("Authorization", `Bearer ${owner.tokens.accessToken}`)
-      .send({ status: "processing" });
-    await request(server)
-      .post(`/api/v1/orders/${created.body.data.id}/status`)
-      .set("Authorization", `Bearer ${owner.tokens.accessToken}`)
       .send({ status: "ready" });
 
     const completed = await request(server)
@@ -217,11 +213,6 @@ describe("pickup and delivery operations", () => {
       .post(`/api/v1/orders/${created.body.data.id}/confirm`)
       .set("Authorization", `Bearer ${owner.tokens.accessToken}`)
       .send({});
-    await request(server)
-      .post(`/api/v1/orders/${created.body.data.id}/status`)
-      .set("Authorization", `Bearer ${owner.tokens.accessToken}`)
-      .send({ status: "processing" });
-
     const blocked = await request(server)
       .post(`/api/v1/orders/${created.body.data.id}/status`)
       .set("Authorization", `Bearer ${owner.tokens.accessToken}`)
@@ -306,10 +297,6 @@ describe("pickup and delivery operations", () => {
       .post(`/api/v1/deliveries/${jobs.body.data[0].id}/assign`)
       .set("Authorization", `Bearer ${owner.tokens.accessToken}`)
       .send({ membershipId: rider.membershipId });
-    await request(server)
-      .post(`/api/v1/orders/${created.body.data.id}/status`)
-      .set("Authorization", `Bearer ${owner.tokens.accessToken}`)
-      .send({ status: "processing" });
     await request(server)
       .post(`/api/v1/orders/${created.body.data.id}/status`)
       .set("Authorization", `Bearer ${owner.tokens.accessToken}`)

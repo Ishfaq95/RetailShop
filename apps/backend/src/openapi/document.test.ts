@@ -49,6 +49,7 @@ const implementedOperations = [
   "POST /api/v1/products",
   "GET /api/v1/products/{id}",
   "PATCH /api/v1/products/{id}",
+  "POST /api/v1/products/{id}/variants",
   "POST /api/v1/products/{id}/images",
   "GET /api/v1/files/{id}",
   "GET /api/v1/prices",

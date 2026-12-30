@@ -7,6 +7,7 @@ build/
 coverage/
 *.tsbuildinfo
 .cache/
+.netlify/
 
 # Environment files and secrets
 .env

@@ -49,6 +49,7 @@ const productSchema = new Schema(
     active: { type: Boolean, default: true },
     taxClass: { type: String, trim: true },
     images: [{ type: Schema.Types.ObjectId, ref: "StoredFile" }],
+    imageUrls: [{ type: String, trim: true }],
   },
   { timestamps: true },
 );

@@ -3,9 +3,18 @@ import { getAccessToken } from "./api/client";
 
 let socket: Socket | null = null;
 
-export function connectRealtime(onEvent: () => void) {
+const POLLED_KEYS = ["orders", "deliveries", "dashboard", "notifications", "notifications-unread"];
+
+export function connectRealtime(onEvent: (keys?: string[]) => void) {
   const token = getAccessToken();
   if (!token) return () => undefined;
+  // Netlify Functions cannot hold sockets open, so refresh periodically instead.
+  if (import.meta.env.MODE === "netlify") {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") onEvent(POLLED_KEYS);
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }
   socket?.disconnect();
   socket = io({
     path: "/socket.io",

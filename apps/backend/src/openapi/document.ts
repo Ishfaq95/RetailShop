@@ -602,7 +602,7 @@ export const openApiDocument = {
       get: {
         tags: ["Categories"],
         summary: "List categories",
-        description: "Lists categories for the active business. Requires catalog.read.",
+        description: "Lists categories for the active business. Requires catalog.read or pos.sell.",
         security: bearer,
         responses: { "200": success("Category list"), "403": errorResponse },
       },
@@ -714,7 +714,7 @@ export const openApiDocument = {
         tags: ["Products"],
         summary: "List products",
         description:
-          "Lists products and variants for the active business, including cost for staff. Supports page, limit, and q search on product name or SKU. Default page size is 20.",
+          "Lists products and variants for the active business, including cost for staff. Supports page, limit, and q search on product name or SKU. Default page size is 20. Requires catalog.read or pos.sell.",
         security: bearer,
         parameters: [...pageParams(), queryParam("q", "Optional product name or SKU search")],
         responses: { "200": success("Product list"), "403": errorResponse },
@@ -763,7 +763,7 @@ export const openApiDocument = {
       patch: {
         tags: ["Products"],
         summary: "Update a product",
-        description: "Updates product details, visibility, or active status. Variants are created with the product.",
+        description: "Updates product details, visibility, active status, or local image URLs. Add another variant with POST /products/{id}/variants.",
         security: bearer,
         parameters: [pathParam("id", "Product id")],
         requestBody: jsonBody(
@@ -776,11 +776,35 @@ export const openApiDocument = {
               customerVisible: { type: "boolean" },
               active: { type: "boolean" },
               taxClass: { type: "string", nullable: true },
+              imageUrls: { type: "array", items: { type: "string" }, maxItems: 8 },
             },
           },
           { customerVisible: true, active: true },
         ),
         responses: { "200": success("Product updated"), "404": errorResponse },
+      },
+    },
+    "/api/v1/products/{id}/variants": {
+      post: {
+        tags: ["Products"],
+        summary: "Add a product variant",
+        description: "Adds another SKU to an existing product. SKU must be unique in the business. Prices are paisa. Requires catalog.manage.",
+        security: bearer,
+        parameters: [pathParam("id", "Product id")],
+        requestBody: jsonBody(
+          {
+            type: "object",
+            required: ["sku", "defaultPriceMinor"],
+            properties: {
+              sku: { type: "string" },
+              barcode: { type: "string" },
+              defaultPriceMinor: { type: "integer" },
+              costMinor: { type: "integer" },
+            },
+          },
+          { sku: "TEA-2", defaultPriceMinor: 22000, costMinor: 14000 },
+        ),
+        responses: { "201": success("Variant created"), "404": errorResponse, "409": errorResponse },
       },
     },
     "/api/v1/products/{id}/images": {
@@ -811,7 +835,7 @@ export const openApiDocument = {
       get: {
         tags: ["Files"],
         summary: "Download a staff product image",
-        description: "Returns the image bytes for a file that belongs to the active business. Requires catalog.read.",
+        description: "Returns the image bytes for a file that belongs to the active business. Requires catalog.read or pos.sell.",
         security: bearer,
         parameters: [pathParam("id", "File id")],
         responses: {
@@ -1774,7 +1798,7 @@ export const openApiDocument = {
         tags: ["Public"],
         summary: "Get a public shop",
         description:
-          "Returns the public shop profile used for QR and customer discovery, including active branches. Suspended shops are unavailable.",
+          "Returns the public shop profile used for QR and customer discovery, including active branches and whether JazzCash or Easypaisa checkout is configured. Suspended shops are unavailable.",
         parameters: [pathParam("slug", "Shop slug, for example phase-five-mart")],
         responses: { "200": success("Public shop"), "404": errorResponse },
       },
@@ -1793,7 +1817,7 @@ export const openApiDocument = {
         tags: ["Public"],
         summary: "List public shop products",
         description:
-          "Returns active customer-visible products. Cost is hidden. Each variant includes stock according to the shop stock visibility setting. Supports page, limit, and q search on product name or SKU. Default page size is 20.",
+          "Returns active customer-visible products. Cost is hidden. Each variant includes stock according to the shop stock visibility setting. Product images include stored local image URLs and uploaded public file URLs. Supports page, limit, and q search on product name or SKU. Default page size is 20.",
         parameters: [pathParam("slug", "Shop slug"), ...pageParams(), queryParam("q", "Optional product name or SKU search")],
         responses: { "200": success("Public product list"), "404": errorResponse },
       },
@@ -1871,7 +1895,7 @@ export const openApiDocument = {
         tags: ["Customer orders"],
         summary: "Submit a customer order",
         description:
-          "Creates a pending order and reserves stock in one transaction. COD and pay-at-shop use the shop reservation window. JazzCash and Easypaisa orders stay unpaid until the hosted checkout return is verified. If stock is insufficient, neither the order nor the reservations are created. Server prices the lines and adds the configured delivery fee.",
+          "Creates a pending order and reserves stock in one transaction. COD and pay-at-shop use the shop reservation window. JazzCash and Easypaisa orders stay unpaid until the hosted checkout return is verified, and they are refused before stock is reserved when merchant credentials are not configured. If stock is insufficient, neither the order nor the reservations are created. Server prices the lines and adds the configured delivery fee.",
         security: bearer,
         requestBody: jsonBody(
           {
@@ -2058,7 +2082,7 @@ export const openApiDocument = {
       post: {
         tags: ["Orders"],
         summary: "Update order status",
-        description: "Moves a confirmed order to processing, then ready for pickup or out for delivery.",
+        description: "Moves a confirmed pickup order to ready, or a confirmed delivery order to out for delivery. Built-in shop items skip processing.",
         security: bearer,
         parameters: [pathParam("id", "Order id")],
         requestBody: jsonBody(
@@ -2070,7 +2094,7 @@ export const openApiDocument = {
               reason: { type: "string" },
             },
           },
-          { status: "processing" },
+          { status: "ready" },
         ),
         responses: { "200": success("Order status updated"), "409": errorResponse },
       },
@@ -2228,7 +2252,7 @@ export const openApiDocument = {
         tags: ["Deliveries"],
         summary: "Return a failed delivery to the shop",
         description:
-          "Records return-to-shop after a failed delivery. If nothing was fulfilled, the order goes back to processing so it can be reassigned. Reserved stock stays reserved.",
+          "Records return-to-shop after a failed delivery. If nothing was fulfilled, the order goes back to confirmed so it can be reassigned. Reserved stock stays reserved.",
         security: bearer,
         parameters: [pathParam("id", "Delivery job id")],
         requestBody: jsonBody(

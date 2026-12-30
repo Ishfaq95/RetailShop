@@ -21,12 +21,14 @@ import type { AuthService } from "../auth/auth.service.js";
 import type { BusinessService } from "../business/business.service.js";
 import type { CustomerService } from "../customers/customer.service.js";
 import type { DeliveryService } from "../delivery/delivery.service.js";
+import type { PaymentService } from "../payments/payment.service.js";
 import { loadAuthUser, type OrderService } from "./order.service.js";
 
 export function createCustomerOrderRouter(
   authService: AuthService,
   orderService: OrderService,
   customerService: CustomerService,
+  paymentService: PaymentService,
 ) {
   const router = Router();
   const auth = requireAuth(authService);
@@ -57,6 +59,12 @@ export function createCustomerOrderRouter(
     auth,
     validateBody(submitCustomerOrderSchema),
     asyncHandler(async (req, res) => {
+      if (req.body.paymentIntent === "jazzcash" && !paymentService.jazzcashConfigured()) {
+        throw new AppError(ErrorCode.CONFLICT, "JazzCash merchant credentials are not configured");
+      }
+      if (req.body.paymentIntent === "easypaisa" && !paymentService.easypaisaConfigured()) {
+        throw new AppError(ErrorCode.CONFLICT, "Easypaisa merchant credentials are not configured");
+      }
       const user = await loadAuthUser(req.auth!.userId);
       sendData(res, await orderService.submit(req.auth!.userId, user, req.body), {}, 201);
     }),
@@ -225,16 +233,15 @@ export function createStaffOrderRouter(
     asyncHandler(async (req, res) => {
       const orderId = req.params.id;
       if (!orderId) throw new AppError(ErrorCode.VALIDATION_ERROR, "Order id is required");
-      sendData(
-        res,
-        await orderService.fulfil(
-          req.tenant!.businessId,
-          req.auth!.userId,
-          req.tenant!.allowedBranchIds,
-          orderId,
-          req.body,
-        ),
+      const order = await orderService.fulfil(
+        req.tenant!.businessId,
+        req.auth!.userId,
+        req.tenant!.allowedBranchIds,
+        orderId,
+        req.body,
       );
+      await deliveryService.syncFulfilment(req.tenant!.businessId, req.auth!.userId, orderId, order.status);
+      sendData(res, order);
     }),
   );
 

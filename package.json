@@ -10,21 +10,24 @@
     "apps/backend",
     "apps/mobile",
     "apps/web",
+    "apps/customer-web",
     "packages/shared"
   ],
   "scripts": {
     "dev:backend": "npm run dev --workspace=@retail/backend",
     "dev:mobile": "npm start --workspace=@retail/mobile",
     "dev:web": "npm run dev --workspace=@retail/web",
+    "dev:customer-web": "npm run dev --workspace=@retail/customer-web",
     "mongo:local": "node scripts/start-local-mongo.mjs",
     "backup": "node scripts/backup.mjs",
     "restore": "node scripts/restore.mjs",
     "load:check": "node scripts/load-check.mjs",
     "test:e2e": "npm run test:e2e --workspace=@retail/web",
-    "build": "npm run build --workspace=@retail/shared && npm run build --workspace=@retail/backend && npm run build --workspace=@retail/web",
+    "build": "npm run build --workspace=@retail/shared && npm run build --workspace=@retail/backend && npm run build --workspace=@retail/web && npm run build --workspace=@retail/customer-web",
+    "build:netlify": "node scripts/build-netlify.mjs",
     "ci": "npm run typecheck && npm test && npm run build",
-    "test": "npm run test --workspace=@retail/backend && npm run test --workspace=@retail/mobile && npm run test --workspace=@retail/web",
-    "lint": "npm run lint --workspace=@retail/shared && npm run lint --workspace=@retail/backend && npm run lint --workspace=@retail/mobile && npm run lint --workspace=@retail/web",
-    "typecheck": "npm run typecheck --workspace=@retail/shared && npm run typecheck --workspace=@retail/backend && npm run typecheck --workspace=@retail/mobile && npm run typecheck --workspace=@retail/web"
+    "test": "npm run test --workspace=@retail/backend && npm run test --workspace=@retail/mobile && npm run test --workspace=@retail/web && npm run test --workspace=@retail/customer-web",
+    "lint": "npm run lint --workspace=@retail/shared && npm run lint --workspace=@retail/backend && npm run lint --workspace=@retail/mobile && npm run lint --workspace=@retail/web && npm run lint --workspace=@retail/customer-web",
+    "typecheck": "npm run typecheck --workspace=@retail/shared && npm run typecheck --workspace=@retail/backend && npm run typecheck --workspace=@retail/mobile && npm run typecheck --workspace=@retail/web && npm run typecheck --workspace=@retail/customer-web"
   }
 }

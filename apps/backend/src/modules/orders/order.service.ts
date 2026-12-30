@@ -693,10 +693,11 @@ export class OrderService {
   }
 
   private assertStatusTransition(current: string, next: string, fulfilmentType: string) {
+    const nextReady = fulfilmentType === "delivery" ? "out_for_delivery" : "ready";
     const allowed: Record<string, string[]> = {
-      confirmed: ["processing"],
-      processing: fulfilmentType === "delivery" ? ["out_for_delivery"] : ["ready"],
-      partially_fulfilled: fulfilmentType === "delivery" ? ["out_for_delivery"] : ["ready"],
+      confirmed: [nextReady],
+      processing: [nextReady],
+      partially_fulfilled: [nextReady],
     };
     if (!allowed[current]?.includes(next)) {
       throw new AppError(ErrorCode.CONFLICT, "That status change is not allowed");

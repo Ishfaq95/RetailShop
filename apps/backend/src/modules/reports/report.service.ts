@@ -105,7 +105,7 @@ export class ReportService {
       if (!tenant.permissions.includes(Permission.REPORTS_FINANCIAL)) {
         throw new AppError(ErrorCode.FORBIDDEN, "You do not have permission to perform this action");
       }
-      return this.accounting.report(tenant.businessId, reportKey);
+      return this.accounting.report(tenant.businessId, reportKey, filters);
     }
     if (!this.isOperational(reportKey)) {
       throw new AppError(ErrorCode.NOT_FOUND, "Report was not found");

@@ -47,9 +47,6 @@ export function SettingsPage({ access }: { access: Access }) {
             }}
           >
             {error ? <Banner tone="error">{error}</Banner> : null}
-            <p>
-              Shop URL: <strong>{business.data.shopPath}</strong>
-            </p>
             <p className="muted">Invoice numbering and payment-method catalogues are not in the current settings API.</p>
             <Field label="Currency">
               <Input name="currency" defaultValue={settings?.currency} disabled={!access.permissions.includes("business.settings.update")} />

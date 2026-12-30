@@ -1,7 +1,8 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  base: mode === "netlify" ? "/admin/" : "/",
   plugins: [react()],
   resolve: {
     dedupe: ["react", "react-dom"],
@@ -15,4 +16,4 @@ export default defineConfig({
       "/socket.io": { target: "http://localhost:4000", ws: true },
     },
   },
-});
+}));

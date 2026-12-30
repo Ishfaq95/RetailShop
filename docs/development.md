@@ -74,6 +74,14 @@ npm run dev:web
 
 Open `http://localhost:5173`. Vite proxies `/api`, `/health`, and `/socket.io` to the backend on port 4000.
 
+## Customer website
+
+```bash
+npm run dev:customer-web
+```
+
+Open `http://localhost:5174`. Vite proxies `/api`, `/health`, `/pay`, and `/socket.io` to the backend on port 4000. The first screen is the shop list. Choose a shop to open its tabs.
+
 ## Customer mobile app
 
 The React Native app lives in `apps/mobile`. It targets Android and iOS.

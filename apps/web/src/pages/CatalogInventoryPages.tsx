@@ -9,6 +9,7 @@ import type { Access } from "../types";
 
 type Category = { id: string; name: string; active: boolean };
 type Unit = { id: string; name: string; code: string };
+type Conversion = { id: string; fromUnitId: string; toUnitId: string; factor: string };
 type Variant = { id: string; sku: string; defaultPriceMinor: number; costMinor?: number | null };
 type Product = {
   id: string;
@@ -36,6 +37,7 @@ export function CataloguePage({ access }: { access: Access }) {
   const [search, setSearch] = useState("");
   const categories = useQuery({ queryKey: ["categories"], queryFn: () => apiGet<Category[]>("/categories") });
   const units = useQuery({ queryKey: ["units"], queryFn: () => apiGet<Unit[]>("/units") });
+  const conversions = useQuery({ queryKey: ["conversions"], queryFn: () => apiGet<Conversion[]>("/units/conversions") });
   const products = useQuery({
     queryKey: ["products", page, search],
     queryFn: () => apiGetPage<Product[]>("/products", { page: String(page), limit: "20", ...(search.trim() ? { q: search.trim() } : {}) }),
@@ -103,6 +105,48 @@ export function CataloguePage({ access }: { access: Access }) {
               const formElement = event.currentTarget;
               const form = new FormData(formElement);
               try {
+                await apiSend("post", "/units/conversions", {
+                  fromUnitId: String(form.get("fromUnitId")),
+                  toUnitId: String(form.get("toUnitId")),
+                  factor: String(form.get("factor")),
+                });
+                formElement.reset();
+                await client.invalidateQueries({ queryKey: ["conversions"] });
+              } catch (err) {
+                setError(apiMessage(err));
+              }
+            }}
+          >
+            <Field label="From unit">
+              <Select name="fromUnitId" required>
+                {(units.data ?? []).map((unit) => (
+                  <option key={unit.id} value={unit.id}>
+                    {unit.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="To unit">
+              <Select name="toUnitId" required>
+                {(units.data ?? []).map((unit) => (
+                  <option key={unit.id} value={unit.id}>
+                    {unit.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Factor">
+              <Input name="factor" required />
+            </Field>
+            <Button type="submit">Add conversion</Button>
+          </form>
+          <form
+            className="card"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const formElement = event.currentTarget;
+              const form = new FormData(formElement);
+              try {
                 await apiSend("post", "/products", {
                   name: String(form.get("name")),
                   baseUnitId: String(form.get("baseUnitId")),
@@ -155,6 +199,45 @@ export function CataloguePage({ access }: { access: Access }) {
             </Field>
             <Button type="submit">Add product</Button>
           </form>
+          <form
+            className="card"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const formElement = event.currentTarget;
+              const form = new FormData(formElement);
+              try {
+                await apiSend("post", `/products/${String(form.get("productId"))}/variants`, {
+                  sku: String(form.get("sku")),
+                  defaultPriceMinor: rupeesToMinor(String(form.get("price"))),
+                  costMinor: rupeesToMinor(String(form.get("cost") || "0")),
+                });
+                formElement.reset();
+                await client.invalidateQueries({ queryKey: ["products"] });
+              } catch (err) {
+                setError(apiMessage(err));
+              }
+            }}
+          >
+            <Field label="Product">
+              <Select name="productId" required>
+                {(products.data?.data ?? []).map((product) => (
+                  <option key={product.id} value={product.id}>
+                    {product.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Variant SKU">
+              <Input name="sku" required />
+            </Field>
+            <Field label="Price PKR">
+              <Input name="price" required />
+            </Field>
+            <Field label="Cost PKR">
+              <Input name="cost" />
+            </Field>
+            <Button type="submit">Add variant</Button>
+          </form>
         </div>
       ) : null}
       <Field label={strings.searchProducts}>
@@ -204,6 +287,18 @@ export function CataloguePage({ access }: { access: Access }) {
           total={products.data?.meta.total ?? 0}
           onPage={setPage}
         />
+      </QueryState>
+      <h2>Unit conversions</h2>
+      <QueryState loading={conversions.isLoading} error={queryError(conversions.error)} empty={(conversions.data ?? []).length === 0}>
+        <Table headers={["From", "To", "Factor"]}>
+          {(conversions.data ?? []).map((conversion) => (
+            <tr key={conversion.id}>
+              <td>{(units.data ?? []).find((unit) => unit.id === conversion.fromUnitId)?.name ?? conversion.fromUnitId}</td>
+              <td>{(units.data ?? []).find((unit) => unit.id === conversion.toUnitId)?.name ?? conversion.toUnitId}</td>
+              <td>{conversion.factor}</td>
+            </tr>
+          ))}
+        </Table>
       </QueryState>
       <h2>Price history</h2>
       <QueryState loading={prices.isLoading} error={queryError(prices.error)} empty={(prices.data ?? []).length === 0}>

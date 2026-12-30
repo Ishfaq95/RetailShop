@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { apiGet } from "../api/client";
 import { Banner, Page, QueryState } from "../components/ui";
@@ -21,12 +22,19 @@ export function DashboardPage() {
     .map((card) => ({ name: card.label, amount: card.value / 100 }));
 
   return (
-    <Page title="Dashboard">
+    <Page
+      title="Dashboard"
+      actions={
+        <Link className="btn" to="/pos">
+          Open sales
+        </Link>
+      }
+    >
       <QueryState loading={query.isLoading} error={queryError(query.error)} empty={!query.isLoading && cards.length === 0}>
         <Banner tone="info">{query.data?.inclusion}</Banner>
         <div className="grid grid-2">
-          {cards.map((card) => (
-            <article className="stat" key={card.key}>
+          {cards.map((card, index) => (
+            <article className={`stat-card tone-${index % 3}`} key={card.key}>
               <span>{card.label}</span>
               <strong>{card.unit === "minor" ? formatPkr(card.value) : card.value}</strong>
             </article>
@@ -39,7 +47,7 @@ export function DashboardPage() {
                 <XAxis dataKey="name" hide />
                 <YAxis />
                 <Tooltip />
-                <Bar dataKey="amount" fill="#1f3d32" />
+                <Bar dataKey="amount" fill="#1d4ed8" />
               </BarChart>
             </ResponsiveContainer>
           </div>

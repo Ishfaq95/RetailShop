@@ -68,7 +68,6 @@ export const defaultRoleBundles: Record<(typeof DefaultRoleName)[keyof typeof De
   ),
   Cashier: [
     Permission.BUSINESS_SETTINGS_READ,
-    Permission.CATALOG_READ,
     Permission.POS_SELL,
     Permission.SALES_READ,
     Permission.CUSTOMERS_READ,

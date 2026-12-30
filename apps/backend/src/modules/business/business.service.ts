@@ -373,6 +373,7 @@ export class BusinessService {
       throw new AppError(ErrorCode.NOT_FOUND, "Business was not found");
     }
 
+    await this.roleService.syncCashierRole(membership.businessId.toString());
     const roles = await RoleModel.find({
       _id: { $in: membership.roleIds },
       businessId: membership.businessId,

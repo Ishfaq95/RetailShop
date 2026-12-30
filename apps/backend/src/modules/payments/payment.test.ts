@@ -380,4 +380,30 @@ describe("payments, webhooks, and refunds", () => {
     expect(profile.body.data.receivableMinor).toBe(0);
     expect(profile.body.data.walletMinor).toBe(0);
   });
+
+  it("refuses JazzCash checkout when merchant credentials are not configured", async () => {
+    const server = app();
+    const owner = await register(server, "jazz.missing.owner@example.com");
+    const shopRecord = await onboard(server, owner, "jazz-missing-shop");
+    const product = await createStockedProduct(server, owner, shopRecord.branch.id);
+    const customer = await register(server, "jazz.missing.customer@example.com");
+    const order = await request(server)
+      .post("/api/v1/customer/orders")
+      .set("Authorization", `Bearer ${customer}`)
+      .send({
+        slug: "jazz-missing-shop",
+        branchId: shopRecord.branch.id,
+        fulfilmentType: "pickup",
+        paymentIntent: "jazzcash",
+        lines: [{ variantId: product.variantId, quantity: "1" }],
+      });
+    expect(order.status).toBe(409);
+    expect(order.body.error.message).toMatch(/JazzCash merchant credentials are not configured/);
+    const shop = await request(server).get("/api/v1/public/shops/jazz-missing-shop");
+    expect(shop.body.data.payments).toEqual({ jazzcash: false, easypaisa: false });
+    const stock = await request(server)
+      .get(`/api/v1/inventory/balances?branchId=${shopRecord.branch.id}`)
+      .set("Authorization", `Bearer ${owner}`);
+    expect(stock.body.data[0].available).toBe("3");
+  });
 });

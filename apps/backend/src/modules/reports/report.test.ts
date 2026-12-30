@@ -148,4 +148,58 @@ describe("dashboard, operational reports, and audit", () => {
     expect(dashboard.status).toBe(200);
     expect(dashboard.body.data.cards.some((card: { key: string }) => card.key === "profit")).toBe(false);
   });
+
+  it("filters posted profit by the requested dates", async () => {
+    const server = app();
+    const token = await register(server, "reports.dates@example.com");
+    const shop = await onboard(server, token, "reports-dates");
+    const unit = await request(server)
+      .post("/api/v1/units")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ name: "Piece", code: "PCS", dimension: "count", precision: 0 });
+    const product = await request(server)
+      .post("/api/v1/products")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        name: "Tea Pack",
+        baseUnitId: unit.body.data.id,
+        variants: [{ sku: "TEA-DATES", defaultPriceMinor: 18000, costMinor: 12000 }],
+      });
+    const variantId = product.body.data.variants[0].id as string;
+    await request(server)
+      .post("/api/v1/inventory/adjustments")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        branchId: shop.branch.id,
+        variantId,
+        quantity: "2",
+        direction: "increase",
+        type: "opening",
+        unitCostMinor: 12000,
+      });
+    await request(server)
+      .post("/api/v1/pos/sales")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        branchId: shop.branch.id,
+        lines: [{ variantId, quantity: "1" }],
+        payments: [{ method: "cash", amountMinor: 18000 }],
+      });
+
+    const today = new Date().toISOString().slice(0, 10);
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const inRange = await request(server)
+      .get(`/api/v1/reports/profit-loss?from=${today}&to=${today}`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(inRange.status).toBe(200);
+    expect(inRange.body.data.revenueMinor).toBe(18000);
+    expect(inRange.body.data.profitMinor).toBe(6000);
+
+    const later = await request(server)
+      .get(`/api/v1/reports/profit-loss?from=${tomorrow}&to=${tomorrow}`)
+      .set("Authorization", `Bearer ${token}`);
+    expect(later.status).toBe(200);
+    expect(later.body.data.revenueMinor).toBe(0);
+    expect(later.body.data.profitMinor).toBe(0);
+  });
 });

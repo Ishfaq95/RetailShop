@@ -73,6 +73,14 @@ npm run dev:web
 
 Open `http://localhost:5173`. The page proxies API calls to `http://localhost:4000`.
 
+## Customer website
+
+```bash
+npm run dev:customer-web
+```
+
+Open `http://localhost:5174`. Customers sign in, choose a shop, and place an order. The page proxies API calls to `http://localhost:4000`.
+
 ## Customer mobile app
 
 ```bash

@@ -9,7 +9,8 @@ import { useAccess, useBusiness, useMe } from "./hooks";
 import { ForgotPage, InvitePage, LoginPage, OnboardPage, RegisterPage, ResetPage } from "./pages/AuthPages";
 import { BranchesPage, SettingsPage, StaffPage } from "./pages/AdminPages";
 import { CataloguePage, InventoryPage } from "./pages/CatalogInventoryPages";
-import { OrdersPage, PosPage, PurchasingPage, SalesPage } from "./pages/CommercePages";
+import { OrdersPage, PurchasingPage, SalesPage } from "./pages/CommercePages";
+import { PosPage } from "./pages/PosPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import {
   AccountingPage,
@@ -78,8 +79,8 @@ export function App() {
 
   useEffect(() => {
     if (!token) return;
-    return connectRealtime(() => {
-      void client.invalidateQueries();
+    return connectRealtime((keys) => {
+      void client.invalidateQueries(keys ? { predicate: (query) => keys.includes(String(query.queryKey[0])) } : undefined);
     });
   }, [client, token, me.data?.user?.id]);
 
@@ -139,7 +140,7 @@ export function App() {
             onLogout={() => {
               dispatch(setUser(null));
               client.clear();
-              window.location.assign("/login");
+              window.location.assign(`${import.meta.env.BASE_URL}login`);
             }}
           />
         }
@@ -148,10 +149,10 @@ export function App() {
         <Route path="/settings" element={<Guard permission="business.settings.read"><SettingsPage access={access.data} /></Guard>} />
         <Route path="/branches" element={<Guard permission="business.settings.read"><BranchesPage access={access.data} /></Guard>} />
         <Route path="/staff" element={<Guard permission="staff.read"><StaffPage access={access.data} /></Guard>} />
-        <Route path="/catalogue" element={<Guard permission="catalog.read"><CataloguePage access={access.data} /></Guard>} />
+        <Route path="/catalogue" element={<Guard permission="catalog.manage"><CataloguePage access={access.data} /></Guard>} />
         <Route path="/inventory" element={<Guard permission="inventory.read"><InventoryPage access={access.data} /></Guard>} />
         <Route path="/purchasing" element={<Guard permission={["purchases.read", "suppliers.manage"]}><PurchasingPage access={access.data} /></Guard>} />
-        <Route path="/pos" element={<Guard permission="pos.sell"><PosPage /></Guard>} />
+        <Route path="/pos" element={<Guard permission="pos.sell"><PosPage access={access.data} business={business.data ?? null} /></Guard>} />
         <Route path="/sales" element={<Guard permission="sales.read"><SalesPage access={access.data} /></Guard>} />
         <Route path="/orders" element={<Guard permission="orders.read"><OrdersPage access={access.data} /></Guard>} />
         <Route path="/customers" element={<Guard permission="customers.read"><CustomersPage access={access.data} /></Guard>} />

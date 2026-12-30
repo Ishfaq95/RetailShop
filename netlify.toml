@@ -1,0 +1,23 @@
+[build]
+  command = "npm run build:netlify"
+  publish = "dist/netlify"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+  MONGOMS_DISABLE_POSTINSTALL = "1"
+
+[dev]
+  framework = "#static"
+  publish = "dist/netlify"
+  autoLaunch = false
+
+[[redirects]]
+  from = "/admin/*"
+  to = "/admin/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

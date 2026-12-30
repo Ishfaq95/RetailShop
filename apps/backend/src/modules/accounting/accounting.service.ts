@@ -70,6 +70,15 @@ export type JournalLineInput = {
 };
 
 type BranchScope = string[];
+type JournalDateFilters = { from?: string; to?: string };
+
+function parseJournalDate(value: string | undefined, endOfDay: boolean) {
+  if (!value) return undefined;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new AppError(ErrorCode.VALIDATION_ERROR, "Dates must use YYYY-MM-DD");
+  }
+  return new Date(`${value}T${endOfDay ? "23:59:59.999" : "00:00:00.000"}Z`);
+}
 
 const allowedProofMimes = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 const maxProofBytes = 2 * 1024 * 1024;
@@ -583,12 +592,12 @@ export class AccountingService {
     );
   }
 
-  async report(businessId: string, reportKey: string) {
+  async report(businessId: string, reportKey: string, filters: JournalDateFilters = {}) {
     await this.ensureChart(businessId);
-    if (reportKey === "trial-balance") return this.trialBalance(businessId);
-    if (reportKey === "profit-loss") return this.profitAndLoss(businessId);
-    if (reportKey === "balance-sheet") return this.balanceSheet(businessId);
-    if (reportKey === "cash-flow") return this.cashFlow(businessId);
+    if (reportKey === "trial-balance") return this.trialBalance(businessId, filters);
+    if (reportKey === "profit-loss") return this.profitAndLoss(businessId, filters);
+    if (reportKey === "balance-sheet") return this.balanceSheet(businessId, filters);
+    if (reportKey === "cash-flow") return this.cashFlow(businessId, filters);
     if (reportKey === "receivables") return this.receivables(businessId);
     if (reportKey === "payables") return this.payables(businessId);
     if (reportKey === "wallet-liability") return this.walletLiability(businessId);
@@ -596,8 +605,8 @@ export class AccountingService {
     throw new AppError(ErrorCode.NOT_FOUND, "Report was not found");
   }
 
-  private async trialBalance(businessId: string) {
-    const balances = await this.accountBalances(businessId);
+  private async trialBalance(businessId: string, filters: JournalDateFilters) {
+    const balances = await this.accountBalances(businessId, filters);
     const rows = [...balances.values()].map((row) => ({
       code: row.code,
       name: row.name,
@@ -613,8 +622,8 @@ export class AccountingService {
     };
   }
 
-  private async profitAndLoss(businessId: string) {
-    const balances = await this.accountBalances(businessId);
+  private async profitAndLoss(businessId: string, filters: JournalDateFilters = {}) {
+    const balances = await this.accountBalances(businessId, filters);
     const income = [...balances.values()].filter((row) => row.type === "income");
     const expenses = [...balances.values()].filter((row) => row.type === "expense");
     const revenueMinor = income.reduce((sum, row) => sum + (row.creditMinor - row.debitMinor), 0);
@@ -628,8 +637,8 @@ export class AccountingService {
     };
   }
 
-  private async balanceSheet(businessId: string) {
-    const balances = await this.accountBalances(businessId);
+  private async balanceSheet(businessId: string, filters: JournalDateFilters) {
+    const balances = await this.accountBalances(businessId, filters);
     const section = (type: string) =>
       [...balances.values()]
         .filter((row) => row.type === type)
@@ -641,7 +650,7 @@ export class AccountingService {
     const assets = section("asset");
     const liabilities = section("liability");
     const equity = section("equity");
-    const profit = await this.profitAndLoss(businessId);
+    const profit = await this.profitAndLoss(businessId, filters);
     return {
       assets,
       liabilities,
@@ -652,8 +661,8 @@ export class AccountingService {
     };
   }
 
-  private async cashFlow(businessId: string) {
-    const balances = await this.accountBalances(businessId);
+  private async cashFlow(businessId: string, filters: JournalDateFilters) {
+    const balances = await this.accountBalances(businessId, filters);
     const cash = balances.get(AccountCode.CASH);
     const bank = balances.get(AccountCode.BANK);
     return {
@@ -714,9 +723,21 @@ export class AccountingService {
     return { totalMinor: rows.reduce((sum, row) => sum + row.valueMinor, 0), rows };
   }
 
-  private async accountBalances(businessId: string) {
+  private async accountBalances(businessId: string, filters: JournalDateFilters = {}) {
     const accounts = await AccountModel.find({ businessId });
-    const journals = await JournalEntryModel.find({ businessId });
+    const from = parseJournalDate(filters.from, false);
+    const to = parseJournalDate(filters.to, true);
+    const journals = await JournalEntryModel.find({
+      businessId,
+      ...(from || to
+        ? {
+            postedAt: {
+              ...(from ? { $gte: from } : {}),
+              ...(to ? { $lte: to } : {}),
+            },
+          }
+        : {}),
+    });
     const map = new Map(
       accounts.map((account) => [
         account.code,

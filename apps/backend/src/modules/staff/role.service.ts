@@ -32,6 +32,7 @@ export class RoleService {
 
   async list(businessId: string) {
     await this.ensureDefaultRoles(businessId);
+    await this.syncCashierRole(businessId);
     const roles = await RoleModel.find({ businessId }).sort({ name: 1 });
     return roles.map((role) => this.toPublic(role));
   }
@@ -74,6 +75,13 @@ export class RoleService {
     }
     await role.save();
     return this.toPublic(role);
+  }
+
+  async syncCashierRole(businessId: string) {
+    await RoleModel.updateOne(
+      { businessId, name: DefaultRoleName.CASHIER, isSystem: true },
+      { $set: { permissionKeys: defaultRoleBundles.Cashier } },
+    );
   }
 
   async requireBusinessRoles(businessId: string, roleIds: string[]) {

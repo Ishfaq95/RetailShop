@@ -325,6 +325,11 @@ describe("inventory, counts, transfers, and reservations", () => {
       email: "stock.cashier@example.com",
       password: "Password123",
     });
+    const balances = await request(server)
+      .get("/api/v1/inventory/balances")
+      .set("Authorization", `Bearer ${cashierLogin.body.data.tokens.accessToken}`);
+    expect(balances.status).toBe(403);
+
     const denied = await request(server)
       .post("/api/v1/inventory/adjustments")
       .set("Authorization", `Bearer ${cashierLogin.body.data.tokens.accessToken}`)

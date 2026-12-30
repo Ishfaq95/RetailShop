@@ -1,6 +1,6 @@
 # Deployment runbook
 
-This runbook describes how to build and start the API and website. It does not choose a hosting provider, domain, or TLS certificate vendor. No production host has been selected.
+This runbook describes how to build and start the API and website. The hosted setup is described in [Netlify and MongoDB Atlas](#netlify-and-mongodb-atlas). The sections before it cover the self-hosted Docker and Node options.
 
 Docker is not installed on the current Windows development machine, so these images have not been built here. Treat the Docker files as the deployment shape to run on a machine that has Docker.
 
@@ -86,13 +86,81 @@ Serve `apps/web/dist` as static files and proxy `/api`, `/health`, and `/socket.
 
 Point the process monitor at `/health/live` and the load balancer at `/health/ready`.
 
+## Netlify and MongoDB Atlas
+
+| Environment | Git branch | Swagger |
+|---|---|---|
+| Dev | `dev` | On at `/api/docs` |
+| Production | `main` | Off |
+
+Each environment is its own Netlify project with its own Atlas cluster and secrets. Customers use `/` and staff use `/admin`.
+
+`npm run build:netlify` builds both websites into `dist/netlify`. `netlify/functions/api.mjs` runs the Express app for `/api/*`, `/health`, `/health/*`, and `/pay/*`. Compared with the self-hosted server:
+
+- Uploads are stored in the Netlify Blobs store named `uploads`.
+- Notifications are published after each write request.
+- Expired reservations and orders are cleared at most once a minute during traffic, and every 10 minutes by `netlify/functions/maintenance.mjs`.
+- Websites refresh order, delivery, dashboard, and notification data every 60 seconds instead of using Socket.IO.
+- Login attempt limits are stored in the `ratelimits` collection.
+
+### Environment variables
+
+Set these in each Netlify project. Do not put them in `netlify.toml`.
+
+| Name | Value |
+|---|---|
+| `MONGO_URI` | Atlas connection string including the database name, for example `...mongodb.net/retail_shop?retryWrites=true&w=majority` |
+| `JWT_ACCESS_SECRET` | Random value of at least 32 characters |
+| `PAYMENT_WEBHOOK_SECRET` | Random value of at least 16 characters |
+| `SWAGGER_ENABLED` | `true` on dev only |
+
+The functions always run in production mode. `CORS_ORIGIN` and `PUBLIC_API_ORIGIN` default to the project's main URL, so set them only to override that.
+
+### Release a change
+
+1. Commit and push to `dev`. Netlify deploys it to the dev project.
+2. Check the dev project, including `/health/ready`.
+3. Merge `dev` into `main` and push. Netlify deploys it to production.
+
+To roll back, open an earlier deploy in Netlify and publish it. Each published deploy uses 15 credits on credit-based plans.
+
+### Rotate secrets
+
+Replace `JWT_ACCESS_SECRET` or `PAYMENT_WEBHOOK_SECRET` in the Netlify project and redeploy. Replacing `JWT_ACCESS_SECRET` invalidates current access tokens, and signed-in users get new ones through their refresh tokens. To rotate the database password, change it in Atlas, update `MONGO_URI`, and redeploy straight away.
+
+### Backups
+
+Atlas Free clusters have no free automatic backups. From PowerShell:
+
+```powershell
+$env:MONGO_URI = "<atlas connection string>"
+$env:STORAGE_DIR = "no-local-uploads"
+npm run backup
+Remove-Item Env:MONGO_URI, Env:STORAGE_DIR
+```
+
+This copies the database to `backups/`. It does not copy uploads from Netlify Blobs. List those with `netlify blobs:list uploads` and download them with `netlify blobs:get`.
+
+### Test locally
+
+```powershell
+npm run build:netlify
+$env:MONGO_URI = "mongodb://127.0.0.1:27017/retail_shop_netlify?replicaSet=rs0"
+$env:JWT_ACCESS_SECRET = "<local random value>"
+$env:PAYMENT_WEBHOOK_SECRET = "<local random value>"
+$root = (Get-Location).Path
+Push-Location ..
+npx netlify-cli dev --offline --cwd $root --dir "$root\dist\netlify"
+```
+
+Starting from the parent folder skips the Netlify CLI prompt that asks which workspace to use.
+
 ## Mobile release builds
 
 Release Android and iOS builds must not ship `localhost` or `127.0.0.1`. Change `apps/mobile/src/config.ts` to the real HTTPS API origin after that origin exists. See [ios-release.md](ios-release.md).
 
 ## What this runbook does not do
 
-- It does not deploy to a named cloud
 - It does not claim Docker images were built on the current Windows machine
 - It does not produce an IPA
-- It does not select payment, push, email, SMS, or object-storage providers
+- It does not select payment, push, email, or SMS providers

@@ -2,9 +2,11 @@ import mongoose from "mongoose";
 import type { Logger } from "../config/logger.js";
 import { ProductVariantModel } from "../modules/catalog/catalog.models.js";
 
-export async function connectDatabase(uri: string, logger: Logger) {
+let cachedConnection: Promise<void> | null = null;
+
+export async function connectDatabase(uri: string, logger: Logger, options: mongoose.ConnectOptions = {}) {
   mongoose.set("strictQuery", true);
-  await mongoose.connect(uri);
+  await mongoose.connect(uri, options);
 
   const admin = mongoose.connection.db?.admin();
   if (!admin) {
@@ -24,6 +26,22 @@ export async function connectDatabase(uri: string, logger: Logger) {
   logger.info({ replicaSet: hello.setName ?? "sharded" }, "Connected to MongoDB");
 }
 
+// Reuses one small connection pool across serverless invocations in the same instance.
+export function connectDatabaseCached(uri: string, logger: Logger) {
+  cachedConnection ??= (async () => {
+    try {
+      await connectDatabase(uri, logger, { maxPoolSize: 5, serverSelectionTimeoutMS: 10_000 });
+      // Collections and unique indexes must exist before the first transactions on an empty database.
+      await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
+    } catch (error) {
+      cachedConnection = null;
+      await mongoose.disconnect().catch(() => undefined);
+      throw error;
+    }
+  })();
+  return cachedConnection;
+}
+
 async function ensureCatalogIndexes() {
   const collection = ProductVariantModel.collection;
   const indexes = await collection.indexes().catch(() => []);
@@ -35,6 +53,7 @@ async function ensureCatalogIndexes() {
 }
 
 export async function disconnectDatabase() {
+  cachedConnection = null;
   await mongoose.disconnect();
 }
 

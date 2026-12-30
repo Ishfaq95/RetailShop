@@ -7,6 +7,7 @@ import {
   type CreateProductInput,
   type CreateUnitInput,
   type SetPriceInput,
+  type VariantInput,
   type UpdateCategoryInput,
   type UpdateProductInput,
 } from "@retail/shared";
@@ -244,8 +245,17 @@ export class CatalogService {
     if (typeof input.taxClass === "string") product.taxClass = input.taxClass;
     if (input.categoryId === null) product.set("categoryId", undefined);
     if (input.categoryId) product.categoryId = new mongoose.Types.ObjectId(input.categoryId);
+    if (input.imageUrls) product.imageUrls = input.imageUrls;
     await product.save();
     return { id: product._id.toString(), name: product.name, active: product.active };
+  }
+
+  async addVariant(businessId: string, actorId: string, productId: string, input: VariantInput) {
+    const product = await ProductModel.findOne({ _id: productId, businessId });
+    if (!product) {
+      throw new AppError(ErrorCode.NOT_FOUND, "Product was not found");
+    }
+    return withTransaction(async (session) => this.createVariant(businessId, productId, actorId, input, session));
   }
 
   async addProductImage(
@@ -480,6 +490,7 @@ export class CatalogService {
       active: boolean;
       taxClass?: string | null;
       images?: Array<{ toString(): string }>;
+      imageUrls?: string[];
     },
     variants: Array<{
       productId: { toString(): string };
@@ -506,12 +517,20 @@ export class CatalogService {
       customerVisible: product.customerVisible,
       active: product.active,
       taxClass: product.taxClass ?? null,
-      images: (product.images ?? []).map((fileId) => ({
-        fileId: fileId.toString(),
-        url: customerVisibleOnly
-          ? `/api/v1/public/files/${fileId.toString()}`
-          : `/api/v1/files/${fileId.toString()}`,
-      })),
+      images: [
+        ...(product.imageUrls ?? [])
+          .filter((url) => url.trim().length > 0)
+          .map((url, index) => ({
+            fileId: `url-${index}`,
+            url,
+          })),
+        ...(product.images ?? []).map((fileId) => ({
+          fileId: fileId.toString(),
+          url: customerVisibleOnly
+            ? `/api/v1/public/files/${fileId.toString()}`
+            : `/api/v1/files/${fileId.toString()}`,
+        })),
+      ],
       variants: variants
         .filter((variant) => variant.productId.toString() === product._id.toString())
         .map((variant) => this.toPublicVariant(variant, customerVisibleOnly)),

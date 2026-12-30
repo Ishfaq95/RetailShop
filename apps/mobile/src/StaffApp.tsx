@@ -359,21 +359,8 @@ function StaffOrderDetailScreen({ route }: { route: { params: { orderId: string 
             }
           />
         ) : null}
-        {canUse(permissions, "orders.manage") && order.status === "confirmed" ? (
-          <PrimaryButton
-            label="Mark processing"
-            onPress={() =>
-              void run(async () => {
-                await api(`/api/v1/orders/${order.id}/status`, {
-                  method: "POST",
-                  body: JSON.stringify({ status: "processing" }),
-                });
-              })
-            }
-          />
-        ) : null}
         {canUse(permissions, "orders.manage") &&
-        (order.status === "processing" || order.status === "partially_fulfilled") &&
+        (order.status === "confirmed" || order.status === "processing" || order.status === "partially_fulfilled") &&
         order.fulfilmentType === "pickup" ? (
           <PrimaryButton
             label="Ready for pickup"
@@ -388,7 +375,7 @@ function StaffOrderDetailScreen({ route }: { route: { params: { orderId: string 
           />
         ) : null}
         {canUse(permissions, "orders.manage") &&
-        (order.status === "processing" || order.status === "partially_fulfilled") &&
+        (order.status === "confirmed" || order.status === "processing" || order.status === "partially_fulfilled") &&
         order.fulfilmentType === "delivery" ? (
           <PrimaryButton
             label="Out for delivery"

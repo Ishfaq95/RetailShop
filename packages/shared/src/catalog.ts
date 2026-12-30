@@ -76,6 +76,17 @@ export const updateProductSchema = z
     customerVisible: z.boolean().optional(),
     active: z.boolean().optional(),
     taxClass: z.string().trim().max(40).nullable().optional(),
+    imageUrls: z
+      .array(
+        z
+          .string()
+          .trim()
+          .min(1)
+          .max(300)
+          .regex(/^\/[A-Za-z0-9/_\-.]+$/, "Image URL must be a local path"),
+      )
+      .max(8)
+      .optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, { message: "At least one field is required" });
@@ -95,3 +106,4 @@ export type CreateConversionInput = z.infer<typeof createConversionSchema>;
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
 export type SetPriceInput = z.infer<typeof setPriceSchema>;
+export type VariantInput = z.infer<typeof variantInputSchema>;

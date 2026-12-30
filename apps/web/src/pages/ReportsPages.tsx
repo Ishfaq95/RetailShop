@@ -58,7 +58,8 @@ export function ReportsPage({ access }: { access: Access }) {
   });
 
   const data = query.data ?? {};
-  const rows = Array.isArray(data.rows) ? (data.rows as Array<Record<string, unknown>>) : [];
+  const rows = reportRows(data);
+  const totals = reportTotals(data);
   const inclusion = typeof data.inclusion === "string" ? data.inclusion : "Posted financial report.";
 
   return (
@@ -85,22 +86,72 @@ export function ReportsPage({ access }: { access: Access }) {
       </div>
       <QueryState loading={query.isLoading} error={queryError(query.error)}>
         <Banner tone="info">{inclusion}</Banner>
+        {totals.length > 0 ? (
+          <Table headers={["Figure", "Value"]}>
+            {totals.map((row) => (
+              <tr key={row.label}>
+                <td>{row.label}</td>
+                <td>{row.value}</td>
+              </tr>
+            ))}
+          </Table>
+        ) : null}
         {rows.length > 0 ? (
           <Table headers={Object.keys(rows[0] ?? {})}>
             {rows.map((row, index) => (
               <tr key={index}>
                 {Object.values(row).map((value, cell) => (
-                  <td key={cell}>{typeof value === "number" && String(Object.keys(row)[cell]).toLowerCase().includes("minor") ? formatPkr(value) : String(value ?? "—")}</td>
+                  <td key={cell}>{formatReportCell(Object.keys(row)[cell] ?? "", value)}</td>
                 ))}
               </tr>
             ))}
           </Table>
-        ) : (
-          <pre>{JSON.stringify(data, null, 2)}</pre>
-        )}
+        ) : totals.length === 0 ? (
+          <p className="muted">No rows for this report.</p>
+        ) : null}
       </QueryState>
     </Page>
   );
+}
+
+function formatReportCell(key: string, value: unknown) {
+  if (typeof value === "number" && key.toLowerCase().includes("minor")) return formatPkr(value);
+  if (value == null) return "—";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
+function reportRows(data: Record<string, unknown>) {
+  if (Array.isArray(data.rows)) return data.rows as Array<Record<string, unknown>>;
+  if (Array.isArray(data.income) || Array.isArray(data.expenses)) {
+    return [
+      ...((data.income as Array<Record<string, unknown>> | undefined) ?? []).map((row) => ({ section: "Income", ...row })),
+      ...((data.expenses as Array<Record<string, unknown>> | undefined) ?? []).map((row) => ({ section: "Expense", ...row })),
+    ];
+  }
+  if (Array.isArray(data.assets) || Array.isArray(data.liabilities) || Array.isArray(data.equity)) {
+    return [
+      ...((data.assets as Array<Record<string, unknown>> | undefined) ?? []).map((row) => ({ section: "Asset", ...row })),
+      ...((data.liabilities as Array<Record<string, unknown>> | undefined) ?? []).map((row) => ({ section: "Liability", ...row })),
+      ...((data.equity as Array<Record<string, unknown>> | undefined) ?? []).map((row) => ({ section: "Equity", ...row })),
+    ];
+  }
+  if (Array.isArray(data.customers)) return data.customers as Array<Record<string, unknown>>;
+  if (Array.isArray(data.suppliers)) return data.suppliers as Array<Record<string, unknown>>;
+  return [];
+}
+
+function reportTotals(data: Record<string, unknown>) {
+  const source =
+    data.totals && typeof data.totals === "object"
+      ? (data.totals as Record<string, unknown>)
+      : data;
+  return Object.entries(source)
+    .filter(([key, value]) => key !== "rows" && key !== "income" && key !== "expenses" && key !== "assets" && key !== "liabilities" && key !== "equity" && key !== "customers" && key !== "suppliers" && key !== "filters" && (typeof value === "number" || typeof value === "string" || typeof value === "boolean"))
+    .map(([key, value]) => ({
+      label: key,
+      value: typeof value === "number" && key.toLowerCase().includes("minor") ? formatPkr(value) : String(value),
+    }));
 }
 
 export function AuditPage() {

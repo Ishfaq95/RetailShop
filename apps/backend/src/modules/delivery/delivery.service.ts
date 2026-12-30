@@ -199,6 +199,25 @@ export class DeliveryService {
     }
   }
 
+  async syncFulfilment(businessId: string, actorId: string, orderId: string, orderStatus: string) {
+    const job = await DeliveryModel.findOne({ businessId, orderId });
+    if (!job || !openJobStatuses.has(job.status)) return;
+    if (orderStatus === "completed") {
+      job.completedAt = new Date();
+      this.pushHistory(job as never, actorId, "completed", "Order fulfilled");
+      job.status = "completed";
+      await job.save();
+      await recordDashboardChange(businessId, job.branchId.toString());
+      return;
+    }
+    if (orderStatus === "partially_fulfilled" && job.status !== "partially_completed") {
+      this.pushHistory(job as never, actorId, "partially_completed", "Order partially fulfilled");
+      job.status = "partially_completed";
+      await job.save();
+      await recordDashboardChange(businessId, job.branchId.toString());
+    }
+  }
+
   async complete(
     businessId: string,
     actor: { userId: string; membershipId: string; permissions: string[] },
@@ -295,10 +314,10 @@ export class DeliveryService {
     }
     if (order.status !== "partially_fulfilled") {
       const previous = order.status;
-      order.status = "processing";
+      order.status = "confirmed";
       order.statusHistory.push({
         from: previous,
-        to: "processing",
+        to: "confirmed",
         actorId: actor.userId as never,
         reason: input.reason,
         createdAt: new Date(),
