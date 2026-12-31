@@ -111,7 +111,7 @@ export function LoginPage({ sessionExpired }: { sessionExpired: boolean }) {
           Sign in
         </Button>
         <p className="muted">
-          <Link to="/register" state={location.state}>Create an account</Link>
+          <Link to="/register" state={location.state}>Create an account</Link> · <Link to="/forgot">Forgot password</Link>
         </p>
         <p className="muted">
           <Link
@@ -193,9 +193,8 @@ export function RegisterPage() {
 }
 
 export function ForgotPage() {
-  const [message, setMessage] = useState<string | null>(null);
+  const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
-  const [email, setEmail] = useState("");
   const form = useForm<{ email: string; phone: string }>({ defaultValues: { email: "", phone: "" } });
 
   return (
@@ -209,8 +208,8 @@ export function ForgotPage() {
               ...(values.email ? { email: values.email } : {}),
               ...(values.phone ? { phone: values.phone } : {}),
             });
-            setEmail(values.email);
-            setMessage("If the account exists, an OTP was sent to Gmail.");
+            const email = values.email.trim();
+            navigate(email ? `/reset?email=${encodeURIComponent(email)}&sent=1` : "/reset?sent=1");
           } catch (err) {
             setError(apiMessage(err));
           }
@@ -218,19 +217,15 @@ export function ForgotPage() {
       >
         <h1>Forgot password</h1>
         {error ? <Banner tone="error">{error}</Banner> : null}
-        {message ? <Banner tone="info">{message}</Banner> : null}
         <Field label="Email">
           <Input type="email" {...form.register("email")} />
         </Field>
         <Field label="Phone">
           <Input {...form.register("phone")} />
         </Field>
-        <Button type="submit">Send OTP</Button>
-        {message ? (
-          <p>
-            <Link to={email ? `/reset?email=${encodeURIComponent(email)}` : "/reset"}>Enter OTP</Link>
-          </p>
-        ) : null}
+        <Button type="submit" disabled={form.formState.isSubmitting}>
+          {form.formState.isSubmitting ? "Sending OTP..." : "Send OTP"}
+        </Button>
         <p className="muted">
           <Link to="/login">Back to sign in</Link>
         </p>
@@ -263,7 +258,8 @@ export function ResetPage() {
           }
         })}
       >
-        <h1>Reset password</h1>
+        <h1>Enter OTP</h1>
+        {params.get("sent") === "1" ? <Banner tone="info">If the account exists, an OTP was sent to Gmail.</Banner> : null}
         {error ? <Banner tone="error">{error}</Banner> : null}
         <Field label="Email">
           <Input type="email" {...form.register("email")} />

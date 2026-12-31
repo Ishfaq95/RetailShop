@@ -4,7 +4,7 @@ import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useSe
 import { apiGet, clearTokens, getAccessToken } from "./api/client";
 import { formatDuePkr, formatPkr } from "./money";
 import { AccountPage, NotificationsPage, ShopAccountPage } from "./pages/AccountPages";
-import { LoginPage, RegisterPage } from "./pages/AuthPages";
+import { ForgotPage, LoginPage, RegisterPage, ResetPage } from "./pages/AuthPages";
 import {
   CartPage,
   CheckoutPage,
@@ -272,8 +272,8 @@ export function App() {
         <Routes>
           <Route path="/login" element={<LoginPage sessionExpired={sessionExpired} />} />
           <Route path="/register" element={<RegisterPage />} />
-          <Route path="/forgot" element={<Navigate to="/login" replace />} />
-          <Route path="/reset" element={<Navigate to="/login" replace />} />
+          <Route path="/forgot" element={<ForgotPage />} />
+          <Route path="/reset" element={<ResetPage />} />
         </Routes>
       </>
     );

@@ -113,6 +113,8 @@ Set these in each Netlify project. Do not put them in `netlify.toml`.
 | `JWT_ACCESS_SECRET` | Random value of at least 32 characters |
 | `PAYMENT_WEBHOOK_SECRET` | Random value of at least 16 characters |
 | `SWAGGER_ENABLED` | `true` on dev only |
+| `GMAIL_USER` | Gmail address that sends password-reset OTP |
+| `GMAIL_APP_PASSWORD` | Gmail App Password, not the normal Gmail password |
 
 The functions always run in production mode. `CORS_ORIGIN` and `PUBLIC_API_ORIGIN` default to the project's main URL, so set them only to override that.
 

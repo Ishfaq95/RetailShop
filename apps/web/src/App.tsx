@@ -1,12 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { getAccessToken } from "./api/client";
 import { AppShell } from "./components/AppShell";
 import { Banner } from "./components/ui";
 import { useAccess, useBusiness, useMe } from "./hooks";
-import { InvitePage, LoginPage, OnboardPage, RegisterPage } from "./pages/AuthPages";
+import { ForgotPage, InvitePage, LoginPage, OnboardPage, RegisterPage, ResetPage } from "./pages/AuthPages";
 import { BranchesPage, SettingsPage, StaffPage } from "./pages/AdminPages";
 import { CataloguePage, InventoryPage } from "./pages/CatalogInventoryPages";
 import { OrdersPage, PurchasingPage, SalesPage } from "./pages/CommercePages";
@@ -39,6 +39,7 @@ function Guard({ permission, children }: { permission?: string | string[]; child
 
 export function App() {
   const dispatch = useDispatch();
+  const location = useLocation();
   const client = useQueryClient();
   const sessionExpired = useSelector((state: RootState) => state.session.sessionExpired);
   const [token, setToken] = useState(() => getAccessToken());
@@ -89,16 +90,17 @@ export function App() {
       <span className="offline-banner">{strings.offline}</span>
     </Banner>
   ) : null;
+  const publicAuth = ["/login", "/register", "/forgot", "/reset", "/invite"].includes(location.pathname);
 
-  if (!token) {
+  if (!token || publicAuth) {
     return (
       <>
         {offlineBanner}
       <Routes>
         <Route path="/login" element={<LoginPage sessionExpired={sessionExpired} />} />
         <Route path="/register" element={<RegisterPage />} />
-        <Route path="/forgot" element={<Navigate to="/login" replace />} />
-        <Route path="/reset" element={<Navigate to="/login" replace />} />
+        <Route path="/forgot" element={<ForgotPage />} />
+        <Route path="/reset" element={<ResetPage />} />
         <Route path="/invite" element={<InvitePage />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
@@ -107,7 +109,7 @@ export function App() {
   }
 
   if (me.isLoading) return <>{offlineBanner}<Banner tone="info">Loading session…</Banner></>;
-  if (me.error) return <>{offlineBanner}<LoginPage sessionExpired /></>;
+  if (me.error && !publicAuth) return <>{offlineBanner}<LoginPage sessionExpired /></>;
   if (!hasMembership) {
     return (
       <>

@@ -6,8 +6,8 @@ Phase 18 added website skip-to-content, keyboard focus styles, an offline banner
 
 ## Web — public and auth
 
-- Owner/staff login, register business, accept staff invite, forgot password with Gmail OTP, reset password, session expired
-- Customer login, register, forgot password with Gmail OTP, reset password
+- Owner/staff login, register business, accept staff invite, forgot password with Gmail OTP, then the OTP screen to enter the code and new password, session expired
+- Customer login, register, forgot password with Gmail OTP, then the OTP screen to enter the code and new password
 
 ## Web — customer
 
