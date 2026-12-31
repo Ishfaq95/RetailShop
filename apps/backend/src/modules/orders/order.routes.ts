@@ -92,6 +92,14 @@ export function createCustomerOrderRouter(
   );
 
   router.get(
+    "/customer/accounts",
+    auth,
+    asyncHandler(async (req, res) => {
+      sendData(res, await customerService.listLinkedAccounts(req.auth!.userId));
+    }),
+  );
+
+  router.get(
     "/customer/businesses/:businessId/account",
     auth,
     asyncHandler(async (req, res) => {

@@ -106,7 +106,11 @@ export function useShop() {
 
 export function stockLabel(stock?: { available?: string; status?: string }) {
   if (!stock) return "Stock unavailable";
-  if (stock.available) return `Available ${stock.available}`;
+  if (stock.available !== undefined && stock.available !== "") {
+    const quantity = Number(stock.available);
+    if (Number.isFinite(quantity) && quantity <= 0) return "Out of stock";
+    return `Available ${stock.available}`;
+  }
   if (stock.status === "out_of_stock") return "Out of stock";
   if (stock.status === "low") return "Low stock";
   if (stock.status === "in_stock" || stock.status === "available") return "In stock";

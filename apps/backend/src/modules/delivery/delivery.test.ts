@@ -317,7 +317,12 @@ describe("pickup and delivery operations", () => {
 
     const cashier = await inviteRole(server, owner.tokens.accessToken, "Cashier", "deliver.cashier@example.com");
     const cashierList = await request(server).get("/api/v1/deliveries").set("Authorization", `Bearer ${cashier.token}`);
-    expect(cashierList.status).toBe(403);
+    expect(cashierList.status).toBe(200);
+    const cashierAssignees = await request(server)
+      .get("/api/v1/deliveries/assignees")
+      .set("Authorization", `Bearer ${cashier.token}`);
+    expect(cashierAssignees.status).toBe(200);
+    expect(cashierAssignees.body.data.length).toBeGreaterThan(0);
 
     const other = await register(server, "other.deliver.owner@example.com");
     await onboard(server, other.tokens.accessToken, "other-deliver");

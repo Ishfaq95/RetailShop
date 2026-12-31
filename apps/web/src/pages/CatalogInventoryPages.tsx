@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiGet, apiGetPage, apiMessage, apiSend, apiUpload } from "../api/client";
+import { useToast } from "../components/toast";
 import { Banner, Button, Field, Input, Page, Pager, QueryState, Select, Table } from "../components/ui";
 import { strings } from "../lib/strings";
 import { queryError, useBranches } from "../hooks";
@@ -19,6 +20,10 @@ type Product = {
   variants: Variant[];
   active: boolean;
 };
+type EditingProduct = {
+  product: Product;
+  variant: Variant;
+};
 type Balance = {
   id: string;
   branchId: string;
@@ -32,9 +37,22 @@ type Movement = { id: string; type: string; quantity: string; variantId: string;
 
 export function CataloguePage({ access }: { access: Access }) {
   const client = useQueryClient();
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<EditingProduct | null>(null);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const canManagePrices = access.permissions.includes("prices.manage");
+
+  async function runAction(action: () => Promise<void>, ok: string) {
+    setError(null);
+    try {
+      await action();
+      toast.success(ok);
+    } catch (err) {
+      setError(apiMessage(err));
+    }
+  }
   const categories = useQuery({ queryKey: ["categories"], queryFn: () => apiGet<Category[]>("/categories") });
   const units = useQuery({ queryKey: ["units"], queryFn: () => apiGet<Unit[]>("/units") });
   const conversions = useQuery({ queryKey: ["conversions"], queryFn: () => apiGet<Conversion[]>("/units/conversions") });
@@ -56,13 +74,11 @@ export function CataloguePage({ access }: { access: Access }) {
               event.preventDefault();
               const formElement = event.currentTarget;
               const form = new FormData(formElement);
-              try {
+              await runAction(async () => {
                 await apiSend("post", "/categories", { name: String(form.get("name")) });
                 formElement.reset();
                 await client.invalidateQueries({ queryKey: ["categories"] });
-              } catch (err) {
-                setError(apiMessage(err));
-              }
+              }, "Category added.");
             }}
           >
             <Field label="Category name">
@@ -76,7 +92,7 @@ export function CataloguePage({ access }: { access: Access }) {
               event.preventDefault();
               const formElement = event.currentTarget;
               const form = new FormData(formElement);
-              try {
+              await runAction(async () => {
                 await apiSend("post", "/units", {
                   name: String(form.get("name")),
                   code: String(form.get("code")),
@@ -85,9 +101,7 @@ export function CataloguePage({ access }: { access: Access }) {
                 });
                 formElement.reset();
                 await client.invalidateQueries({ queryKey: ["units"] });
-              } catch (err) {
-                setError(apiMessage(err));
-              }
+              }, "Unit added.");
             }}
           >
             <Field label="Unit name">
@@ -104,7 +118,7 @@ export function CataloguePage({ access }: { access: Access }) {
               event.preventDefault();
               const formElement = event.currentTarget;
               const form = new FormData(formElement);
-              try {
+              await runAction(async () => {
                 await apiSend("post", "/units/conversions", {
                   fromUnitId: String(form.get("fromUnitId")),
                   toUnitId: String(form.get("toUnitId")),
@@ -112,9 +126,7 @@ export function CataloguePage({ access }: { access: Access }) {
                 });
                 formElement.reset();
                 await client.invalidateQueries({ queryKey: ["conversions"] });
-              } catch (err) {
-                setError(apiMessage(err));
-              }
+              }, "Conversion added.");
             }}
           >
             <Field label="From unit">
@@ -146,7 +158,7 @@ export function CataloguePage({ access }: { access: Access }) {
               event.preventDefault();
               const formElement = event.currentTarget;
               const form = new FormData(formElement);
-              try {
+              await runAction(async () => {
                 await apiSend("post", "/products", {
                   name: String(form.get("name")),
                   baseUnitId: String(form.get("baseUnitId")),
@@ -161,9 +173,7 @@ export function CataloguePage({ access }: { access: Access }) {
                 });
                 formElement.reset();
                 await client.invalidateQueries({ queryKey: ["products"] });
-              } catch (err) {
-                setError(apiMessage(err));
-              }
+              }, "Product added.");
             }}
           >
             <Field label="Product name">
@@ -205,7 +215,7 @@ export function CataloguePage({ access }: { access: Access }) {
               event.preventDefault();
               const formElement = event.currentTarget;
               const form = new FormData(formElement);
-              try {
+              await runAction(async () => {
                 await apiSend("post", `/products/${String(form.get("productId"))}/variants`, {
                   sku: String(form.get("sku")),
                   defaultPriceMinor: rupeesToMinor(String(form.get("price"))),
@@ -213,9 +223,7 @@ export function CataloguePage({ access }: { access: Access }) {
                 });
                 formElement.reset();
                 await client.invalidateQueries({ queryKey: ["products"] });
-              } catch (err) {
-                setError(apiMessage(err));
-              }
+              }, "Variant added.");
             }}
           >
             <Field label="Product">
@@ -240,6 +248,61 @@ export function CataloguePage({ access }: { access: Access }) {
           </form>
         </div>
       ) : null}
+      {canManage && editing ? (
+        <form
+          key={editing.variant.id}
+          className="card"
+          style={{ width: "100%", marginBottom: 16 }}
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const form = new FormData(event.currentTarget);
+            await runAction(async () => {
+              await apiSend("patch", `/products/${editing.product.id}`, {
+                name: String(form.get("name")),
+                categoryId: String(form.get("categoryId") ?? "") ? String(form.get("categoryId")) : null,
+              });
+              if (canManagePrices) {
+                await apiSend("post", "/prices", {
+                  variantId: editing.variant.id,
+                  priceMinor: rupeesToMinor(String(form.get("price"))),
+                });
+              }
+              setEditing(null);
+              await client.invalidateQueries({ queryKey: ["products"] });
+              await client.invalidateQueries({ queryKey: ["prices"] });
+            }, "Product updated.");
+          }}
+        >
+          <h2>Update product</h2>
+          <Field label="Product name">
+            <Input name="name" required defaultValue={editing.product.name} />
+          </Field>
+          <Field label="Category">
+            <Select name="categoryId" defaultValue={editing.product.categoryId ?? ""}>
+              <option value="">None</option>
+              {(categories.data ?? []).map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="SKU">
+            <Input value={editing.variant.sku} disabled />
+          </Field>
+          {canManagePrices ? (
+            <Field label="Price PKR">
+              <Input name="price" required defaultValue={(editing.variant.defaultPriceMinor / 100).toFixed(2)} />
+            </Field>
+          ) : null}
+          <div className="row-actions">
+            <Button type="submit">Save product</Button>
+            <Button className="secondary" type="button" onClick={() => setEditing(null)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : null}
       <Field label={strings.searchProducts}>
         <Input
           value={search}
@@ -250,13 +313,14 @@ export function CataloguePage({ access }: { access: Access }) {
         />
       </Field>
       <QueryState loading={products.isLoading} error={queryError(products.error)} empty={(products.data?.data ?? []).length === 0}>
-        <Table headers={["Product", "SKU", "Price", "Image"]}>
+        <Table headers={["Product", "SKU", "Price", "Status", "Image", ""]}>
           {(products.data?.data ?? []).flatMap((product) =>
             product.variants.map((variant) => (
               <tr key={variant.id}>
                 <td>{product.name}</td>
                 <td>{variant.sku}</td>
                 <td>{formatPkr(variant.defaultPriceMinor)}</td>
+                <td>{product.active ? "Active" : "Inactive"}</td>
                 <td>
                   {canManage ? (
                     <Input
@@ -265,17 +329,40 @@ export function CataloguePage({ access }: { access: Access }) {
                       onChange={async (event) => {
                         const file = event.target.files?.[0];
                         if (!file) return;
-                        try {
+                        await runAction(async () => {
                           await apiUpload(`/products/${product.id}/images`, file, "image");
                           await client.invalidateQueries({ queryKey: ["products"] });
-                        } catch (err) {
-                          setError(apiMessage(err));
-                        }
+                        }, "Product image saved.");
                       }}
                     />
                   ) : (
                     "—"
                   )}
+                </td>
+                <td>
+                  {canManage ? (
+                    <div className="row-actions">
+                      <Button className="secondary" type="button" onClick={() => setEditing({ product, variant })}>
+                        Edit
+                      </Button>
+                      <Button
+                        className="secondary"
+                        type="button"
+                        onClick={async () => {
+                          const nextActive = !product.active;
+                          if (!nextActive && !window.confirm(`Deactivate ${product.name}? It will be hidden from the shop.`)) {
+                            return;
+                          }
+                          await runAction(async () => {
+                            await apiSend("patch", `/products/${product.id}`, { active: nextActive });
+                            await client.invalidateQueries({ queryKey: ["products"] });
+                          }, nextActive ? "Product activated." : "Product deactivated.");
+                        }}
+                      >
+                        {product.active ? "Deactivate" : "Activate"}
+                      </Button>
+                    </div>
+                  ) : null}
                 </td>
               </tr>
             )),
@@ -321,10 +408,41 @@ export function InventoryPage({ access }: { access: Access }) {
   const products = useQuery({ queryKey: ["products"], queryFn: () => apiGet<Product[]>("/products", { limit: "100" }) });
   const balances = useQuery({ queryKey: ["balances"], queryFn: () => apiGet<Balance[]>("/inventory/balances") });
   const movements = useQuery({ queryKey: ["movements"], queryFn: () => apiGet<Movement[]>("/inventory/movements") });
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const variants = (products.data ?? []).flatMap((product) =>
     product.variants.map((variant) => ({ ...variant, productName: product.name })),
   );
+  const variantLabel = (variantId: string) => {
+    const variant = variants.find((item) => item.id === variantId);
+    return variant ? `${variant.productName} · ${variant.sku}` : variantId;
+  };
+  const stockRows = variants.map((variant) => {
+    const rows = (balances.data ?? []).filter((balance) => balance.variantId === variant.id);
+    if (rows.length === 0) {
+      return [
+        {
+          id: variant.id,
+          variantId: variant.id,
+          onHand: "0",
+          reserved: "0",
+          available: "0",
+          lowStock: false,
+        },
+      ];
+    }
+    return rows;
+  }).flat();
+
+  async function runAction(action: () => Promise<void>, ok: string) {
+    setError(null);
+    try {
+      await action();
+      toast.success(ok);
+    } catch (err) {
+      setError(apiMessage(err));
+    }
+  }
 
   return (
     <Page title="Inventory">
@@ -335,8 +453,9 @@ export function InventoryPage({ access }: { access: Access }) {
           style={{ width: "100%", marginBottom: 16 }}
           onSubmit={async (event) => {
             event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            try {
+            const formElement = event.currentTarget;
+            const form = new FormData(formElement);
+            await runAction(async () => {
               await apiSend("post", "/inventory/adjustments", {
                 branchId: String(form.get("branchId")),
                 variantId: String(form.get("variantId")),
@@ -346,11 +465,10 @@ export function InventoryPage({ access }: { access: Access }) {
                 ...(String(form.get("reason") ?? "") ? { reason: String(form.get("reason")) } : {}),
                 ...(String(form.get("cost") ?? "") ? { unitCostMinor: rupeesToMinor(String(form.get("cost"))) } : {}),
               });
+              formElement.reset();
               await client.invalidateQueries({ queryKey: ["balances"] });
               await client.invalidateQueries({ queryKey: ["movements"] });
-            } catch (err) {
-              setError(apiMessage(err));
-            }
+            }, "Inventory updated.");
           }}
         >
           <Field label="Branch">
@@ -403,16 +521,16 @@ export function InventoryPage({ access }: { access: Access }) {
           style={{ width: "100%", marginBottom: 16 }}
           onSubmit={async (event) => {
             event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            try {
+            const formElement = event.currentTarget;
+            const form = new FormData(formElement);
+            await runAction(async () => {
               await apiSend("post", "/inventory/counts", {
                 branchId: String(form.get("branchId")),
                 lines: [{ variantId: String(form.get("variantId")), countedQuantity: String(form.get("countedQuantity")) }],
               });
+              formElement.reset();
               await client.invalidateQueries({ queryKey: ["balances"] });
-            } catch (err) {
-              setError(apiMessage(err));
-            }
+            }, "Stock count posted.");
           }}
         >
           <h2>Stock count</h2>
@@ -446,17 +564,17 @@ export function InventoryPage({ access }: { access: Access }) {
           style={{ width: "100%", marginBottom: 16 }}
           onSubmit={async (event) => {
             event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            try {
+            const formElement = event.currentTarget;
+            const form = new FormData(formElement);
+            await runAction(async () => {
               await apiSend("post", "/inventory/transfers", {
                 fromBranchId: String(form.get("fromBranchId")),
                 toBranchId: String(form.get("toBranchId")),
                 lines: [{ variantId: String(form.get("variantId")), quantity: String(form.get("quantity")) }],
               });
+              formElement.reset();
               await client.invalidateQueries({ queryKey: ["balances"] });
-            } catch (err) {
-              setError(apiMessage(err));
-            }
+            }, "Stock transferred.");
           }}
         >
           <h2>Transfer</h2>
@@ -493,11 +611,15 @@ export function InventoryPage({ access }: { access: Access }) {
           <Button type="submit">Transfer stock</Button>
         </form>
       ) : null}
-      <QueryState loading={balances.isLoading} error={queryError(balances.error)} empty={(balances.data ?? []).length === 0}>
-        <Table headers={["Variant", "On hand", "Reserved", "Available", "Low"]}>
-          {(balances.data ?? []).map((row) => (
+      <QueryState
+        loading={products.isLoading || balances.isLoading}
+        error={queryError(products.error) ?? queryError(balances.error)}
+        empty={stockRows.length === 0}
+      >
+        <Table headers={["Product", "On hand", "Reserved", "Available", "Low"]}>
+          {stockRows.map((row) => (
             <tr key={row.id}>
-              <td>{row.variantId}</td>
+              <td>{variantLabel(row.variantId)}</td>
               <td>{row.onHand}</td>
               <td>{row.reserved}</td>
               <td>{row.available}</td>
@@ -508,12 +630,12 @@ export function InventoryPage({ access }: { access: Access }) {
       </QueryState>
       <h2>Movements</h2>
       <QueryState loading={movements.isLoading} error={queryError(movements.error)} empty={(movements.data ?? []).length === 0}>
-        <Table headers={["Type", "Qty", "Variant", "Reason"]}>
+        <Table headers={["Type", "Qty", "Product", "Reason"]}>
           {(movements.data ?? []).map((row) => (
             <tr key={row.id}>
               <td>{row.type}</td>
               <td>{row.quantity}</td>
-              <td>{row.variantId}</td>
+              <td>{variantLabel(row.variantId)}</td>
               <td>{row.reason ?? "—"}</td>
             </tr>
           ))}

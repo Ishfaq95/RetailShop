@@ -122,10 +122,17 @@ describe("auth foundation", () => {
       email: "hassan@example.com",
     });
     expect(forgot.status).toBe(200);
-    expect(forgot.body.data.resetToken).toBeTruthy();
+    expect(forgot.body.data.resetToken).toBeUndefined();
+    expect(forgot.body.data.delivery).toBe("email");
+
+    const mailer = server.locals.mailer as { messages: Array<{ to: string; text: string }> };
+    const otp = mailer.messages.at(-1)?.text.match(/\b(\d{6})\b/)?.[1];
+    expect(otp).toBeTruthy();
+    expect(mailer.messages.at(-1)?.to).toBe("hassan@example.com");
 
     const reset = await request(server).post("/api/v1/auth/password/reset").send({
-      token: forgot.body.data.resetToken,
+      email: "hassan@example.com",
+      otp,
       password: "NewPassword123",
     });
     expect(reset.status).toBe(200);

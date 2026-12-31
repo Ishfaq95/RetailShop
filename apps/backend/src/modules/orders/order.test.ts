@@ -329,7 +329,7 @@ describe("customer carts and orders", () => {
     expect(finished.body.data[0].reserved).toBe("0");
   });
 
-  it("blocks cashiers and other businesses from managing orders", async () => {
+  it("lets a cashier manage orders and blocks other businesses", async () => {
     const server = app();
     const owner = await register(server, "secure.order.owner@example.com");
     const shop = await onboard(server, owner, "secure-order");
@@ -360,11 +360,17 @@ describe("customer carts and orders", () => {
       email: "order.cashier@example.com",
       password: "Password123",
     });
+    const cashierToken = cashierLogin.body.data.tokens.accessToken as string;
+    const cashierList = await request(server).get("/api/v1/orders").set("Authorization", `Bearer ${cashierToken}`);
+    expect(cashierList.status).toBe(200);
+    expect(cashierList.body.data.some((row: { id: string }) => row.id === created.body.data.id)).toBe(true);
+
     const cashierConfirm = await request(server)
       .post(`/api/v1/orders/${created.body.data.id}/confirm`)
-      .set("Authorization", `Bearer ${cashierLogin.body.data.tokens.accessToken}`)
+      .set("Authorization", `Bearer ${cashierToken}`)
       .send({});
-    expect(cashierConfirm.status).toBe(403);
+    expect(cashierConfirm.status).toBe(200);
+    expect(cashierConfirm.body.data.status).toBe("confirmed");
 
     const otherOwner = await register(server, "other.secure.order@example.com");
     await onboard(server, otherOwner, "other-secure-order");

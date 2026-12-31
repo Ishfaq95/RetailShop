@@ -99,6 +99,24 @@ export function Table({ headers, children }: { headers: string[]; children: Reac
   );
 }
 
+const orderStatusLabels: Record<string, string> = {
+  pending: "Pending",
+  confirmed: "Confirmed",
+  processing: "Processing",
+  ready: "Ready",
+  out_for_delivery: "Out for delivery",
+  partially_fulfilled: "Partially fulfilled",
+  completed: "Completed",
+  cancelled: "Cancelled",
+  rejected: "Rejected",
+  expired: "Expired",
+};
+
+export function OrderStatusBadge({ status }: { status: string }) {
+  const label = orderStatusLabels[status] ?? status.replaceAll("_", " ");
+  return <span className={`order-status order-status-${status}`}>{label}</span>;
+}
+
 export function QueryState({
   loading,
   error,

@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { apiMessage, apiSend, clearTokens, saveTokens } from "../api/client";
+import { useToast } from "../toast";
 import { Banner, Button, Field, Input } from "../ui";
 
 function returnPath(from: unknown) {
@@ -110,7 +111,7 @@ export function LoginPage({ sessionExpired }: { sessionExpired: boolean }) {
           Sign in
         </Button>
         <p className="muted">
-          <Link to="/register" state={location.state}>Create an account</Link> · <Link to="/forgot">Forgot password</Link>
+          <Link to="/register" state={location.state}>Create an account</Link>
         </p>
         <p className="muted">
           <Link
@@ -194,7 +195,7 @@ export function RegisterPage() {
 export function ForgotPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [token, setToken] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
   const form = useForm<{ email: string; phone: string }>({ defaultValues: { email: "", phone: "" } });
 
   return (
@@ -204,12 +205,12 @@ export function ForgotPage() {
         onSubmit={form.handleSubmit(async (values) => {
           setError(null);
           try {
-            const result = await apiSend<{ resetToken?: string }>("post", "/auth/password/forgot", {
+            await apiSend("post", "/auth/password/forgot", {
               ...(values.email ? { email: values.email } : {}),
               ...(values.phone ? { phone: values.phone } : {}),
             });
-            setToken(result.resetToken ?? null);
-            setMessage("If the account exists, a reset was created. Email/SMS delivery is not configured yet.");
+            setEmail(values.email);
+            setMessage("If the account exists, an OTP was sent to Gmail.");
           } catch (err) {
             setError(apiMessage(err));
           }
@@ -224,10 +225,10 @@ export function ForgotPage() {
         <Field label="Phone">
           <Input {...form.register("phone")} />
         </Field>
-        <Button type="submit">Send reset</Button>
-        {token ? (
+        <Button type="submit">Send OTP</Button>
+        {message ? (
           <p>
-            Development reset token: <Link to={`/reset?token=${encodeURIComponent(token)}`}>{token}</Link>
+            <Link to={email ? `/reset?email=${encodeURIComponent(email)}` : "/reset"}>Enter OTP</Link>
           </p>
         ) : null}
         <p className="muted">
@@ -240,10 +241,11 @@ export function ForgotPage() {
 
 export function ResetPage() {
   const navigate = useNavigate();
+  const toast = useToast();
   const [params] = useSearchParams();
   const [error, setError] = useState<string | null>(null);
-  const form = useForm<{ token: string; password: string }>({
-    defaultValues: { token: params.get("token") ?? "", password: "" },
+  const form = useForm<{ email: string; otp: string; password: string }>({
+    defaultValues: { email: params.get("email") ?? "", otp: "", password: "" },
   });
 
   return (
@@ -254,6 +256,7 @@ export function ResetPage() {
           setError(null);
           try {
             await apiSend("post", "/auth/password/reset", values);
+            toast.success("Password updated.");
             navigate("/login");
           } catch (err) {
             setError(apiMessage(err));
@@ -262,8 +265,11 @@ export function ResetPage() {
       >
         <h1>Reset password</h1>
         {error ? <Banner tone="error">{error}</Banner> : null}
-        <Field label="Reset token">
-          <Input {...form.register("token")} />
+        <Field label="Email">
+          <Input type="email" {...form.register("email")} />
+        </Field>
+        <Field label="OTP from Gmail">
+          <Input inputMode="numeric" autoComplete="one-time-code" {...form.register("otp")} />
         </Field>
         <Field label="New password">
           <Input type="password" {...form.register("password")} />

@@ -2,7 +2,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiGet, apiGetPage, apiMessage, apiSend } from "../api/client";
 import { ReceiptPrint, type SaleReceipt } from "../components/ReceiptPrint";
-import { Banner, Button, Field, Input, Page, Pager, QueryState, Select, Table } from "../components/ui";
+import { useToast } from "../components/toast";
+import { Banner, Button, Field, Input, OrderStatusBadge, Page, Pager, QueryState, Select, Table } from "../components/ui";
 import { queryError, useBranches } from "../hooks";
 import { formatPkr, rupeesToMinor } from "../lib/money";
 import type { Access } from "../types";
@@ -55,6 +56,7 @@ type Order = {
 
 export function PurchasingPage({ access }: { access: Access }) {
   const client = useQueryClient();
+  const toast = useToast();
   const branches = useBranches(true);
   const products = useQuery({ queryKey: ["products"], queryFn: () => apiGet<Product[]>("/products", { limit: "100" }) });
   const units = useQuery({ queryKey: ["units"], queryFn: () => apiGet<Unit[]>("/units") });
@@ -91,6 +93,7 @@ export function PurchasingPage({ access }: { access: Access }) {
             try {
               await apiSend("post", "/suppliers", { name: String(form.get("name")), phone: String(form.get("phone") || "") || undefined });
               await client.invalidateQueries({ queryKey: ["suppliers"] });
+              toast.success("Supplier added.");
             } catch (err) {
               setError(apiMessage(err));
             }
@@ -144,6 +147,7 @@ export function PurchasingPage({ access }: { access: Access }) {
               });
               setExtraLines([]);
               await client.invalidateQueries({ queryKey: ["purchases"] });
+              toast.success("Purchase saved.");
             } catch (err) {
               setError(apiMessage(err));
             }
@@ -301,6 +305,7 @@ export function PurchasingPage({ access }: { access: Access }) {
                           try {
                             await apiSend("post", `/purchases/${purchase.id}/receipts`, { lines });
                             await client.invalidateQueries({ queryKey: ["purchases"] });
+                            toast.success("Stock received.");
                           } catch (err) {
                             setError(apiMessage(err));
                           }
@@ -322,6 +327,7 @@ export function PurchasingPage({ access }: { access: Access }) {
                             });
                             await client.invalidateQueries({ queryKey: ["purchases"] });
                             await client.invalidateQueries({ queryKey: ["suppliers"] });
+                            toast.success("Supplier payment recorded.");
                           } catch (err) {
                             setError(apiMessage(err));
                           }
@@ -355,6 +361,7 @@ export function PurchasingPage({ access }: { access: Access }) {
                             });
                             await client.invalidateQueries({ queryKey: ["purchases"] });
                             await client.invalidateQueries({ queryKey: ["suppliers"] });
+                            toast.success("Supplier return posted.");
                           } catch (err) {
                             setError(apiMessage(err));
                           }
@@ -376,6 +383,7 @@ export function PurchasingPage({ access }: { access: Access }) {
 
 export function SalesPage({ access }: { access: Access }) {
   const client = useQueryClient();
+  const toast = useToast();
   const [page, setPage] = useState(1);
   const sales = useQuery({
     queryKey: ["sales", page],
@@ -443,6 +451,7 @@ export function SalesPage({ access }: { access: Access }) {
                       : [],
                   });
                   await client.invalidateQueries({ queryKey: ["sales"] });
+                  toast.success("Sale return posted.");
                 } catch (err) {
                   setError(apiMessage(err));
                 }
@@ -483,6 +492,7 @@ export function SalesPage({ access }: { access: Access }) {
                 try {
                   await apiSend("post", `/sales/${selected.id}/cancel`, { reason: "Cancelled from website" });
                   await client.invalidateQueries({ queryKey: ["sales"] });
+                  toast.success("Sale cancelled.");
                 } catch (err) {
                   setError(apiMessage(err));
                 }
@@ -499,6 +509,7 @@ export function SalesPage({ access }: { access: Access }) {
 
 export function OrdersPage({ access }: { access: Access }) {
   const client = useQueryClient();
+  const toast = useToast();
   const [page, setPage] = useState(1);
   const orders = useQuery({
     queryKey: ["orders", page],
@@ -521,7 +532,9 @@ export function OrdersPage({ access }: { access: Access }) {
           {(orders.data?.data ?? []).map((order) => (
             <tr key={order.id}>
               <td>{order.orderNumber}</td>
-              <td>{order.status}</td>
+              <td>
+                <OrderStatusBadge status={order.status} />
+              </td>
               <td>{formatPkr(order.totalMinor)}</td>
               <td>{formatPkr(order.postedMinor)}</td>
               <td>
@@ -542,9 +555,12 @@ export function OrdersPage({ access }: { access: Access }) {
       {selected ? (
         <div className="card" style={{ width: "100%", marginTop: 16 }}>
           <h2>{selected.orderNumber}</h2>
-          <p className="muted">
-            {selected.status} · {selected.fulfilmentType}
-            {selected.deliveryAddress ? ` · ${selected.deliveryAddress}` : ""}
+          <p className="muted order-detail-meta">
+            <OrderStatusBadge status={selected.status} />
+            <span>
+              {selected.fulfilmentType}
+              {selected.deliveryAddress ? ` · ${selected.deliveryAddress}` : ""}
+            </span>
           </p>
           {(selected.lines ?? []).map((line) => (
             <div key={line.id} className="row-actions">
@@ -570,12 +586,12 @@ export function OrdersPage({ access }: { access: Access }) {
           {access.permissions.includes("orders.manage") ? (
             <div className="row-actions">
               {selected.status === "pending" ? (
-                <Button onClick={() => apiSend("post", `/orders/${selected.id}/confirm`, {}).then(() => refresh(selected.id)).catch((err) => setError(apiMessage(err)))}>
+                <Button onClick={() => apiSend("post", `/orders/${selected.id}/confirm`, {}).then(() => { toast.success("Order confirmed."); return refresh(selected.id); }).catch((err) => setError(apiMessage(err)))}>
                   Confirm
                 </Button>
               ) : null}
               {selected.fulfilmentType === "pickup" && ["confirmed", "processing", "partially_fulfilled"].includes(selected.status) ? (
-                <Button className="secondary" onClick={() => apiSend("post", `/orders/${selected.id}/status`, { status: "ready" }).then(() => refresh(selected.id)).catch((err) => setError(apiMessage(err)))}>
+                <Button className="secondary" onClick={() => apiSend("post", `/orders/${selected.id}/status`, { status: "ready" }).then(() => { toast.success("Order marked ready."); return refresh(selected.id); }).catch((err) => setError(apiMessage(err)))}>
                   Ready
                 </Button>
               ) : null}
@@ -584,7 +600,10 @@ export function OrdersPage({ access }: { access: Access }) {
                   className="secondary"
                   onClick={() =>
                     apiSend("post", `/orders/${selected.id}/status`, { status: "out_for_delivery" })
-                      .then(() => refresh(selected.id))
+                      .then(() => {
+                        toast.success("Order marked out for delivery.");
+                        return refresh(selected.id);
+                      })
                       .catch((err) => setError(apiMessage(err)))
                   }
                 >
@@ -595,7 +614,10 @@ export function OrdersPage({ access }: { access: Access }) {
                 className="secondary"
                 onClick={() =>
                   apiSend("post", `/orders/${selected.id}/reject`, { reason: "Rejected from website" })
-                    .then(() => refresh(selected.id))
+                    .then(() => {
+                      toast.success("Order rejected.");
+                      return refresh(selected.id);
+                    })
                     .catch((err) => setError(apiMessage(err)))
                 }
               >
@@ -605,7 +627,10 @@ export function OrdersPage({ access }: { access: Access }) {
                 className="secondary"
                 onClick={() =>
                   apiSend("post", `/orders/${selected.id}/cancel`, { reason: "Cancelled from website" })
-                    .then(() => refresh(selected.id))
+                    .then(() => {
+                      toast.success("Order cancelled.");
+                      return refresh(selected.id);
+                    })
                     .catch((err) => setError(apiMessage(err)))
                 }
               >
@@ -627,7 +652,10 @@ export function OrdersPage({ access }: { access: Access }) {
                   lines,
                   idempotencyKey: `web-fulfil-${selected.id}-${Date.now()}`,
                 })
-                  .then(() => refresh(selected.id))
+                  .then(() => {
+                    toast.success("Order fulfilment saved.");
+                    return refresh(selected.id);
+                  })
                   .catch((err) => setError(apiMessage(err)));
               }}
             >

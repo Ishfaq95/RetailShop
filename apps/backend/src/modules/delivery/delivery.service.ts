@@ -9,6 +9,7 @@ import {
   type ReturnDeliveryInput,
 } from "@retail/shared";
 import { AppError } from "../../http/appError.js";
+import { UserModel } from "../auth/user.model.js";
 import { MembershipModel } from "../business/membership.model.js";
 import { RoleModel } from "../business/role.model.js";
 import { CustomerOrderModel } from "../orders/order.models.js";
@@ -56,6 +57,20 @@ export class DeliveryService {
     }
     const jobs = await DeliveryModel.find(filter).sort({ createdAt: -1 }).limit(100);
     return jobs.map((job) => this.toPublic(job as never));
+  }
+
+  async listAssignees(businessId: string) {
+    const memberships = await MembershipModel.find({ businessId, status: "active" }).sort({ createdAt: 1 });
+    const users = await UserModel.find({ _id: { $in: memberships.map((item) => item.userId) } });
+    const userById = new Map(users.map((user) => [user._id.toString(), user]));
+    return memberships.map((membership) => {
+      const user = userById.get(membership.userId.toString());
+      return {
+        id: membership._id.toString(),
+        status: membership.status,
+        user: user ? { id: user._id.toString(), name: user.name } : null,
+      };
+    });
   }
 
   async get(

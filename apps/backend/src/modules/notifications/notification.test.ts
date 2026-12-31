@@ -143,6 +143,20 @@ describe("notifications, outbox, and sockets", () => {
     const shop = await onboard(server, owner.token, "notify-shop");
     const product = await createStockedProduct(server, owner.token, shop.branch.id, "3");
     const customer = await register(server, "notify.customer@example.com");
+    const roles = await request(server).get("/api/v1/roles").set("Authorization", `Bearer ${owner.token}`);
+    const cashierRole = roles.body.data.find((role: { name: string }) => role.name === "Cashier");
+    const invite = await request(server)
+      .post("/api/v1/staff")
+      .set("Authorization", `Bearer ${owner.token}`)
+      .send({ name: "Cashier", email: "notify.cashier@example.com", roleIds: [cashierRole.id] });
+    await request(server).post("/api/v1/staff/accept").send({
+      token: invite.body.data.inviteToken,
+      password: "Password123",
+    });
+    const cashierLogin = await request(server).post("/api/v1/auth/login").send({
+      email: "notify.cashier@example.com",
+      password: "Password123",
+    });
 
     const order = await submitOrder(server, customer.token, shop.business.id, "notify-shop", shop.branch.id, product.variantId);
     expect(order.status).toBe(201);
@@ -154,11 +168,16 @@ describe("notifications, outbox, and sockets", () => {
     await notifications(server).publishPending(50);
     await notifications(server).publishPending(50);
 
+    const cashierInbox = await request(server)
+      .get("/api/v1/notifications")
+      .set("Authorization", `Bearer ${cashierLogin.body.data.tokens.accessToken}`);
+
     const ownerInbox = await request(server).get("/api/v1/notifications").set("Authorization", `Bearer ${owner.token}`);
     const customerInbox = await request(server)
       .get("/api/v1/notifications")
       .set("Authorization", `Bearer ${customer.token}`);
     expect(ownerInbox.body.data.some((row: { type: string }) => row.type === "order.created")).toBe(true);
+    expect(cashierInbox.body.data.some((row: { type: string }) => row.type === "order.created")).toBe(true);
     expect(customerInbox.body.data.filter((row: { type: string }) => row.type === "order.created")).toHaveLength(1);
 
     const unread = await request(server)

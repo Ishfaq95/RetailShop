@@ -97,6 +97,55 @@ describe("staff roles and authorization", () => {
     expect(staffList.status).toBe(403);
   });
 
+  it("lets an owner create a cashier with a password so the cashier can sign in", async () => {
+    const server = app();
+    const ownerToken = await register(server, "owner.password@example.com");
+    await onboard(server, ownerToken, "password-shop");
+    const roles = await request(server).get("/api/v1/roles").set("Authorization", `Bearer ${ownerToken}`);
+    const cashier = roles.body.data.find((role: { name: string }) => role.name === "Cashier");
+
+    const created = await request(server)
+      .post("/api/v1/staff")
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({
+        name: "Cashier Two",
+        email: "cashier.password@example.com",
+        roleIds: [cashier.id],
+        password: "Password123",
+      });
+    expect(created.status).toBe(201);
+    expect(created.body.data.status).toBe("active");
+
+    const cashierLogin = await request(server).post("/api/v1/auth/login").send({
+      email: "cashier.password@example.com",
+      password: "Password123",
+    });
+    expect(cashierLogin.status).toBe(200);
+
+    const invited = await request(server)
+      .post("/api/v1/staff")
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({
+        name: "Cashier Three",
+        email: "cashier.invited@example.com",
+        roleIds: [cashier.id],
+      });
+    expect(invited.body.data.status).toBe("invited");
+
+    const activated = await request(server)
+      .patch(`/api/v1/staff/${invited.body.data.membershipId}`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ password: "Password123" });
+    expect(activated.status).toBe(200);
+    expect(activated.body.data.status).toBe("active");
+
+    const invitedLogin = await request(server).post("/api/v1/auth/login").send({
+      email: "cashier.invited@example.com",
+      password: "Password123",
+    });
+    expect(invitedLogin.status).toBe(200);
+  });
+
   it("blocks a branch-limited manager from updating another branch and rejects foreign roles", async () => {
     const server = app();
     const ownerToken = await register(server, "owner2@example.com");

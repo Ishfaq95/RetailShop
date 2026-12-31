@@ -20,7 +20,7 @@ export const navItems: NavItem[] = [
   { to: "/purchasing", label: "Purchasing", permission: ["purchases.read", "suppliers.manage"], group: "more" },
   { to: "/wallets", label: "Wallets", permission: "wallet.read", group: "more" },
   { to: "/payments", label: "Payments", permission: "payments.read", group: "more" },
-  { to: "/delivery", label: "Delivery", permission: ["delivery.read", "delivery.update_assigned"], group: "more" },
+  { to: "/delivery", label: "Delivery", permission: ["delivery.read", "delivery.manage", "delivery.update_assigned"], group: "more" },
   { to: "/expenses", label: "Expenses", permission: "expenses.manage", group: "more" },
   { to: "/cash", label: "Cash", permission: "cash.session.manage", group: "more" },
   { to: "/accounting", label: "Accounting", permission: "accounting.read", group: "more" },

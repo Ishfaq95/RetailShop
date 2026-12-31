@@ -159,6 +159,15 @@ function DirectoryScreen({
       setShops((current) => (append ? [...current, ...result.data] : result.data));
       setPage(nextPage);
       setTotal(result.meta.total ?? result.data.length);
+      if (
+        !append &&
+        !search.trim() &&
+        !pendingSlug &&
+        (result.meta.total ?? result.data.length) === 1 &&
+        result.data[0]
+      ) {
+        await enterShop(result.data[0].slug);
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load shops");
     } finally {
@@ -587,14 +596,16 @@ function ShopAccountScreen() {
         {account ? (
           <>
             <Card>
-              <Muted>Receivable</Muted>
-              <Text style={{ fontSize: 22, fontWeight: "700" }}>{formatPkr(account.receivableMinor)}</Text>
-            </Card>
-            <Card>
               <Muted>Wallet</Muted>
               <Text style={{ fontSize: 22, fontWeight: "700" }}>{formatPkr(account.walletMinor)}</Text>
             </Card>
-            <Muted>Wallet and receivable stay separate for this shop.</Muted>
+            <Card>
+              <Muted>Amount due</Muted>
+              <Text style={{ fontSize: 22, fontWeight: "700" }}>
+                {account.receivableMinor > 0 ? `-${formatPkr(account.receivableMinor)}` : formatPkr(0)}
+              </Text>
+            </Card>
+            <Muted>Wallet is advance with this shop. Amount due is unpaid balance. They stay separate.</Muted>
           </>
         ) : (
           <LoadingBlock label="Loading shop account" />

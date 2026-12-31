@@ -153,7 +153,35 @@ describe("customers, receivables, and wallets", () => {
     expect(stolen.status).toBe(404);
   });
 
-  it("lets a cashier read customers and record a payment, but not top up a wallet", async () => {
+  it("lets a signed-in customer read only their own shop wallet", async () => {
+    const server = app();
+    const owner = await register(server, "wallet.customer.owner@example.com");
+    await onboard(server, owner.token, "wallet-customer-shop");
+    const current = await request(server).get("/api/v1/businesses/current").set("Authorization", `Bearer ${owner.token}`);
+    const customer = await register(server, "wallet.customer@example.com");
+    const other = await register(server, "wallet.other.customer@example.com");
+    const account = await request(server)
+      .get(`/api/v1/customer/businesses/${current.body.data.id}/account`)
+      .set("Authorization", `Bearer ${customer.token}`);
+    expect(account.status).toBe(200);
+    const topup = await request(server)
+      .post("/api/v1/wallets/topups")
+      .set("Authorization", `Bearer ${owner.token}`)
+      .send({ customerId: account.body.data.id, amountMinor: 2500, method: "cash" });
+    expect(topup.status).toBe(201);
+
+    const mine = await request(server).get("/api/v1/customer/accounts").set("Authorization", `Bearer ${customer.token}`);
+    expect(mine.status).toBe(200);
+    expect(mine.body.data).toHaveLength(1);
+    expect(mine.body.data[0].walletMinor).toBe(2500);
+    expect(mine.body.data[0].slug).toBe("wallet-customer-shop");
+
+    const theirs = await request(server).get("/api/v1/customer/accounts").set("Authorization", `Bearer ${other.token}`);
+    expect(theirs.status).toBe(200);
+    expect(theirs.body.data).toHaveLength(0);
+  });
+
+  it("lets a cashier add a customer, record a payment, and top up a wallet", async () => {
     const server = app();
     const owner = await register(server, "customer.owner@example.com");
     await onboard(server, owner.token, "customer-shop");
@@ -181,11 +209,11 @@ describe("customers, receivables, and wallets", () => {
     const listed = await request(server).get("/api/v1/customers").set("Authorization", `Bearer ${cashierToken}`);
     expect(listed.status).toBe(200);
 
-    const createDenied = await request(server)
+    const created = await request(server)
       .post("/api/v1/customers")
       .set("Authorization", `Bearer ${cashierToken}`)
-      .send({ name: "Blocked" });
-    expect(createDenied.status).toBe(403);
+      .send({ name: "Counter Customer", phone: "03001234567" });
+    expect(created.status).toBe(201);
 
     const paid = await request(server)
       .post(`/api/v1/customers/${customer.body.data.id}/payments`)
@@ -194,10 +222,23 @@ describe("customers, receivables, and wallets", () => {
     expect(paid.status).toBe(201);
     expect(paid.body.data.receivableMinor).toBe(1500);
 
-    const topupDenied = await request(server)
+    const topup = await request(server)
       .post("/api/v1/wallets/topups")
       .set("Authorization", `Bearer ${cashierToken}`)
       .send({ customerId: customer.body.data.id, amountMinor: 1000, method: "cash" });
-    expect(topupDenied.status).toBe(403);
+    expect(topup.status).toBe(201);
+    expect(topup.body.data.walletMinor).toBe(1000);
+
+    const wallet = await request(server)
+      .get(`/api/v1/customers/${customer.body.data.id}/wallet`)
+      .set("Authorization", `Bearer ${cashierToken}`);
+    expect(wallet.status).toBe(200);
+    expect(wallet.body.data.walletMinor).toBe(1000);
+
+    const adjustDenied = await request(server)
+      .post("/api/v1/wallets/adjustments")
+      .set("Authorization", `Bearer ${cashierToken}`)
+      .send({ customerId: customer.body.data.id, direction: "decrease", amountMinor: 100, reason: "Cashier adjust" });
+    expect(adjustDenied.status).toBe(403);
   });
 });

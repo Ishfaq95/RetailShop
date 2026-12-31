@@ -88,6 +88,16 @@ export function createDeliveryRouter(
   );
 
   router.get(
+    "/deliveries/assignees",
+    auth,
+    tenant,
+    requirePermission(Permission.DELIVERY_MANAGE),
+    asyncHandler(async (req, res) => {
+      sendData(res, await deliveryService.listAssignees(req.tenant!.businessId));
+    }),
+  );
+
+  router.get(
     "/deliveries/:id",
     auth,
     tenant,

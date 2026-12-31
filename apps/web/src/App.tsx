@@ -6,7 +6,7 @@ import { getAccessToken } from "./api/client";
 import { AppShell } from "./components/AppShell";
 import { Banner } from "./components/ui";
 import { useAccess, useBusiness, useMe } from "./hooks";
-import { ForgotPage, InvitePage, LoginPage, OnboardPage, RegisterPage, ResetPage } from "./pages/AuthPages";
+import { InvitePage, LoginPage, OnboardPage, RegisterPage } from "./pages/AuthPages";
 import { BranchesPage, SettingsPage, StaffPage } from "./pages/AdminPages";
 import { CataloguePage, InventoryPage } from "./pages/CatalogInventoryPages";
 import { OrdersPage, PurchasingPage, SalesPage } from "./pages/CommercePages";
@@ -97,8 +97,8 @@ export function App() {
       <Routes>
         <Route path="/login" element={<LoginPage sessionExpired={sessionExpired} />} />
         <Route path="/register" element={<RegisterPage />} />
-        <Route path="/forgot" element={<ForgotPage />} />
-        <Route path="/reset" element={<ResetPage />} />
+        <Route path="/forgot" element={<Navigate to="/login" replace />} />
+        <Route path="/reset" element={<Navigate to="/login" replace />} />
         <Route path="/invite" element={<InvitePage />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
@@ -158,7 +158,7 @@ export function App() {
         <Route path="/customers" element={<Guard permission="customers.read"><CustomersPage access={access.data} /></Guard>} />
         <Route path="/wallets" element={<Guard permission="wallet.read"><WalletsPage access={access.data} /></Guard>} />
         <Route path="/payments" element={<Guard permission="payments.read"><PaymentsPage access={access.data} /></Guard>} />
-        <Route path="/delivery" element={<Guard permission={["delivery.read", "delivery.update_assigned"]}><DeliveryPage access={access.data} /></Guard>} />
+        <Route path="/delivery" element={<Guard permission={["delivery.read", "delivery.manage", "delivery.update_assigned"]}><DeliveryPage access={access.data} /></Guard>} />
         <Route path="/expenses" element={<Guard permission="expenses.manage"><ExpensesPage /></Guard>} />
         <Route path="/cash" element={<Guard permission="cash.session.manage"><CashPage /></Guard>} />
         <Route path="/accounting" element={<Guard permission="accounting.read"><AccountingPage access={access.data} /></Guard>} />

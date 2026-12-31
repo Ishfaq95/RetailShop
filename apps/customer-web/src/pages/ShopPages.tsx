@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { apiGet, apiGetPage, apiMessage, apiSend, getAccessToken } from "../api/client";
 import { formatPkr } from "../money";
-import { productName, stockLabel, useShop } from "../shop";
+import { isOutOfStock, productName, stockLabel, useShop } from "../shop";
+import { onlyAvailableShop } from "../shopDirectory";
 import type { Cart, CustomerOrder, PublicProduct, PublicShopListItem } from "../types";
+import { useToast } from "../toast";
 import { Banner, Button, Field, Input, QueryState, Select, TextArea } from "../ui";
 
 function productImage(product: PublicProduct | undefined) {
@@ -66,6 +68,9 @@ function CartSummary({ slug }: { slug: string }) {
                 <div>
                   <strong>{productName(products, line.variantId)}</strong>
                   <div className="muted">{variant ? formatPkr(variant.defaultPriceMinor) : ""}</div>
+                  {variant ? (
+                    <div className={isOutOfStock(variant.stock) ? "stock-out" : "stock-ok"}>{stockLabel(variant.stock)}</div>
+                  ) : null}
                   <div className="qty-box">
                     <button type="button" onClick={() => void changeQuantity(line.variantId, Number(line.quantity) - 1)}>
                       −
@@ -122,6 +127,41 @@ export function DirectoryPage() {
         ...(search ? { q: search } : {}),
       }),
   });
+  const onlyShop = onlyAvailableShop(shops.data?.data ?? [], shops.data?.meta.total, search);
+  const onlyShopSlug = onlyShop?.slug;
+  const [openError, setOpenError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!onlyShopSlug) return;
+    let cancelled = false;
+    setOpenError(null);
+    void openShop(onlyShopSlug)
+      .then(() => {
+        if (!cancelled) navigate(`/shop/${onlyShopSlug}`, { replace: true });
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setOpenError(apiMessage(error));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [navigate, onlyShopSlug, openShop]);
+
+  if (shops.isLoading || (onlyShopSlug && !openError)) {
+    return (
+      <section>
+        <p className="muted">Opening shop…</p>
+      </section>
+    );
+  }
+
+  if (openError) {
+    return (
+      <section>
+        <p className="muted">{openError}</p>
+      </section>
+    );
+  }
 
   return (
     <section>
@@ -173,6 +213,7 @@ export function ShopPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const { shop, categories, products, cart, openShop, saveCart } = useShop();
+  const toast = useToast();
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -216,6 +257,7 @@ export function ShopPage() {
           )
         : [...current, { variantId: variant.id, quantity: "1", unitId: null }];
       await saveCart(nextLines);
+      toast.success(`${product.name} added to cart.`);
     } catch (caught) {
       setError(apiMessage(caught));
     } finally {
@@ -289,6 +331,7 @@ export function ShopPage() {
             {visible.map((product) => {
               const variant = product.variants[0];
               const image = productImage(product);
+              const outOfStock = isOutOfStock(variant?.stock);
               return (
                 <article key={product.id} className="product-card">
                   <Link to={`/shop/${shop.slug}/products/${product.id}`}>
@@ -298,11 +341,15 @@ export function ShopPage() {
                   {variant ? (
                     <>
                       <span className="price">{formatPkr(variant.defaultPriceMinor)}</span>
-                      <span className="muted">{stockLabel(variant.stock)}</span>
+                      <span className={outOfStock ? "stock-out" : "stock-ok"}>{stockLabel(variant.stock)}</span>
                     </>
                   ) : null}
-                  <Button type="button" disabled={!variant || busyId === product.id} onClick={() => void addToCart(product)}>
-                    {busyId === product.id ? "Adding..." : "Add to Cart"}
+                  <Button
+                    type="button"
+                    disabled={!variant || outOfStock || busyId === product.id}
+                    onClick={() => void addToCart(product)}
+                  >
+                    {outOfStock ? "Out of stock" : busyId === product.id ? "Adding..." : "Add to Cart"}
                   </Button>
                 </article>
               );
@@ -366,6 +413,7 @@ export function ProductPage() {
   const { slug = "", productId = "" } = useParams();
   const navigate = useNavigate();
   const { shop, products, cart, openShop, saveCart } = useShop();
+  const toast = useToast();
   const [quantity, setQuantity] = useState("1");
   const [variantId, setVariantId] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -381,6 +429,8 @@ export function ProductPage() {
   });
   const product = products.find((item) => item.id === productId) ?? null;
   const selectedVariantId = variantId || product?.variants[0]?.id || "";
+  const selectedVariant = product?.variants.find((variant) => variant.id === selectedVariantId);
+  const selectedOutOfStock = isOutOfStock(selectedVariant?.stock);
   const image = productImage(product ?? undefined);
 
   if (!ready) {
@@ -403,13 +453,16 @@ export function ProductPage() {
             ))}
           </Select>
         </Field>
+        {selectedVariant ? (
+          <p className={selectedOutOfStock ? "stock-out" : "stock-ok"}>{stockLabel(selectedVariant.stock)}</p>
+        ) : null}
         <Field label="Quantity">
           <Input value={quantity} onChange={(event) => setQuantity(event.target.value)} />
         </Field>
         {error ? <Banner tone="error">{error}</Banner> : null}
         <Button
           type="button"
-          disabled={busy || !selectedVariantId}
+          disabled={busy || !selectedVariantId || selectedOutOfStock}
           onClick={async () => {
             if (!getAccessToken()) {
               navigate("/login", { state: { from: `/shop/${slug}/products/${productId}` } });
@@ -428,6 +481,7 @@ export function ProductPage() {
                   )
                 : [...current, { variantId: selectedVariantId, quantity, unitId: null }];
               await saveCart(nextLines);
+              toast.success(`${product.name} added to cart.`);
               navigate(`/shop/${slug}/cart`);
             } catch (caught) {
               setError(apiMessage(caught));
@@ -436,7 +490,7 @@ export function ProductPage() {
             }
           }}
         >
-          {busy ? "Adding..." : "Add to cart"}
+          {selectedOutOfStock ? "Out of stock" : busy ? "Adding..." : "Add to cart"}
         </Button>
       </div>
       <CartSummary slug={slug} />
@@ -448,6 +502,7 @@ export function CartPage() {
   const { slug = "" } = useParams();
   const navigate = useNavigate();
   const { shop, cart, products, openShop, saveCart } = useShop();
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const ready = shop?.slug === slug;
   const load = useQuery({
@@ -470,12 +525,16 @@ export function CartPage() {
         {error ? <Banner tone="error">{error}</Banner> : null}
         {(cart?.lines ?? []).map((line) => {
           const product = variantProduct(products, line.variantId);
+          const variant = product?.variants.find((item) => item.id === line.variantId);
           const image = productImage(product);
           return (
             <div key={line.variantId} className="cart-line" style={{ gridTemplateColumns: "64px 1fr auto" }}>
               {image ? <img src={image} alt="" /> : <span />}
               <div>
                 <strong>{productName(products, line.variantId)}</strong>
+                {variant ? (
+                  <div className={isOutOfStock(variant.stock) ? "stock-out" : "stock-ok"}>{stockLabel(variant.stock)}</div>
+                ) : null}
                 <Field label="Quantity">
                   <Input
                     defaultValue={line.quantity}
@@ -486,6 +545,7 @@ export function CartPage() {
                         await saveCart(
                           (cart?.lines ?? []).map((item) => (item.variantId === line.variantId ? { ...item, quantity } : item)),
                         );
+                        toast.success("Cart updated.");
                       } catch (caught) {
                         setError(apiMessage(caught));
                       }
@@ -499,6 +559,7 @@ export function CartPage() {
                 onClick={async () => {
                   try {
                     await saveCart((cart?.lines ?? []).filter((item) => item.variantId !== line.variantId));
+                    toast.success("Item removed from cart.");
                   } catch (caught) {
                     setError(apiMessage(caught));
                   }
@@ -528,6 +589,7 @@ export function CheckoutPage() {
   const { slug = "" } = useParams();
   const navigate = useNavigate();
   const { shop, branchId, cart, openShop, clearCartLocal } = useShop();
+  const toast = useToast();
   const [fulfilmentType, setFulfilmentType] = useState<"pickup" | "delivery">("pickup");
   const [paymentIntent, setPaymentIntent] = useState<"cod" | "pay_at_shop">("cod");
   const [deliveryAddress, setDeliveryAddress] = useState("");
@@ -628,6 +690,7 @@ export function CheckoutPage() {
               idempotencyKey: `customer-web-${Date.now()}`,
             });
             clearCartLocal();
+            toast.success("Order placed.");
             navigate(`/orders/${order.id}`);
           } catch (caught) {
             setError(apiMessage(caught));

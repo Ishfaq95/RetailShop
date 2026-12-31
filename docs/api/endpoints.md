@@ -10,8 +10,8 @@ Contracts below are the Phase 1 plan. Paths may be refined in implementation if 
 | POST | `/auth/login` | Email/phone + password |
 | POST | `/auth/refresh` | Rotate refresh token |
 | POST | `/auth/logout` | Revoke session |
-| POST | `/auth/password/forgot` | Provider-agnostic; delivery later |
-| POST | `/auth/password/reset` | Token + new password |
+| POST | `/auth/password/forgot` | Sends a 6-digit OTP to the account Gmail address |
+| POST | `/auth/password/reset` | Email + OTP + new password |
 | GET | `/auth/me` | User, memberships, customer flag |
 
 ## Platform
@@ -97,6 +97,7 @@ Contracts below are the Phase 1 plan. Paths may be refined in implementation if 
 | POST | `/customer/orders` | Submit + reserve; idempotent |
 | GET | `/customer/orders` | Own history. Supports `page` and `limit` |
 | GET | `/customer/orders/:id` | Tracking |
+| GET | `/customer/accounts` | Linked shops with wallet and receivable kept separate |
 | GET | `/customer/businesses/:businessId/account` | Linked profile; wallet and receivable stay separate |
 
 ## Staff orders and delivery
@@ -111,6 +112,7 @@ Contracts below are the Phase 1 plan. Paths may be refined in implementation if 
 | POST | `/orders/:id/fulfil` | Partial or full; idempotent |
 | POST | `/orders/:id/cancel` | Release leftover reserved stock |
 | GET/POST | `/deliveries` | List or create pickup/delivery jobs |
+| GET | `/deliveries/assignees` | Active staff names for assignment |
 | GET | `/deliveries/:id` | Job detail and status history |
 | POST | `/deliveries/:id/assign` | Staff or manual courier; reassignment allowed |
 | POST | `/deliveries/:id/complete` | Handover; partial quantities allowed |

@@ -358,4 +358,57 @@ describe("inventory, counts, transfers, and reservations", () => {
       });
     expect(stolen.status).toBe(404);
   });
+
+  it("shows exact available quantity on the public catalogue after stock changes", async () => {
+    const server = app();
+    const token = await register(server, "public.stock@example.com");
+    const shop = await onboard(server, token, "public-stock");
+    const { variantId } = await createTrackedProduct(server, token);
+
+    const hidden = await request(server).get("/api/v1/public/shops/public-stock/products");
+    expect(hidden.body.data[0].variants[0].stock.available).toBeUndefined();
+    expect(hidden.body.data[0].variants[0].stock.status).toBe("out_of_stock");
+
+    const settings = await request(server)
+      .patch("/api/v1/businesses/current/settings")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ stockVisibility: "exact" });
+    expect(settings.status).toBe(200);
+
+    const empty = await request(server).get("/api/v1/public/shops/public-stock/products");
+    expect(empty.body.data[0].variants[0].stock).toEqual({ visibility: "exact", available: "0" });
+    expect(empty.body.data[0].variants[0].costMinor).toBeUndefined();
+
+    const opening = await request(server)
+      .post("/api/v1/inventory/adjustments")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        branchId: shop.branch.id,
+        variantId,
+        quantity: "5",
+        direction: "increase",
+        type: "opening",
+        unitCostMinor: 12000,
+      });
+    expect(opening.status).toBe(201);
+
+    const stocked = await request(server).get("/api/v1/public/shops/public-stock/products");
+    expect(stocked.body.data[0].variants[0].stock.available).toBe("5");
+
+    const soldDown = await request(server)
+      .post("/api/v1/inventory/adjustments")
+      .set("Authorization", `Bearer ${token}`)
+      .send({
+        branchId: shop.branch.id,
+        variantId,
+        quantity: "2",
+        direction: "decrease",
+        type: "damage",
+        reason: "Broken packs",
+      });
+    expect(soldDown.status).toBe(201);
+
+    const updated = await request(server).get("/api/v1/public/shops/public-stock/products");
+    expect(updated.body.data[0].variants[0].stock.available).toBe("3");
+  });
 });

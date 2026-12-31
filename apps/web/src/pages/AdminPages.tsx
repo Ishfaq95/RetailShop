@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiGet, apiMessage, apiSend } from "../api/client";
+import { useToast } from "../components/toast";
 import { Banner, Button, Field, Input, Page, QueryState, Select, Table } from "../components/ui";
 import { queryError, useBranches, useBusiness } from "../hooks";
 import { rupeesToMinor } from "../lib/money";
@@ -9,6 +10,7 @@ import type { Access, Branch } from "../types";
 export function SettingsPage({ access }: { access: Access }) {
   const business = useBusiness(access.permissions.includes("business.settings.read"));
   const client = useQueryClient();
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const settings = business.data?.settings;
 
@@ -41,6 +43,7 @@ export function SettingsPage({ access }: { access: Access }) {
                   },
                 });
                 await client.invalidateQueries({ queryKey: ["business"] });
+                toast.success("Settings saved.");
               } catch (err) {
                 setError(apiMessage(err));
               }
@@ -59,9 +62,9 @@ export function SettingsPage({ access }: { access: Access }) {
             </Field>
             <Field label="Stock visibility">
               <Select name="stockVisibility" defaultValue={settings?.stockVisibility} disabled={!access.permissions.includes("business.settings.update")}>
-                <option value="exact">Exact</option>
-                <option value="in_stock_out">In stock / out</option>
-                <option value="availability">Availability</option>
+                <option value="exact">Exact quantity</option>
+                <option value="in_stock_out">In stock / out of stock</option>
+                <option value="availability">Availability status</option>
               </Select>
             </Field>
             <Field label="Tax rate (basis points)">
@@ -93,6 +96,7 @@ export function SettingsPage({ access }: { access: Access }) {
 export function BranchesPage({ access }: { access: Access }) {
   const branches = useBranches(true);
   const client = useQueryClient();
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const canManage = access.permissions.includes("business.branches.manage");
 
@@ -116,6 +120,7 @@ export function BranchesPage({ access }: { access: Access }) {
               });
               formElement.reset();
               await client.invalidateQueries({ queryKey: ["branches"] });
+              toast.success("Branch created.");
             } catch (err) {
               setError(apiMessage(err));
             }
@@ -149,6 +154,7 @@ export function BranchesPage({ access }: { access: Access }) {
                       try {
                         await apiSend("patch", `/branches/${branch.id}`, { status: "inactive" });
                         await client.invalidateQueries({ queryKey: ["branches"] });
+                        toast.success("Branch deactivated.");
                       } catch (err) {
                         setError(apiMessage(err));
                       }
@@ -181,12 +187,19 @@ export function StaffPage({ access }: { access: Access }) {
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => apiGet<RoleRow[]>("/roles") });
   const branches = useBranches(true);
   const client = useQueryClient();
+  const toast = useToast();
   const [inviteToken, setInviteToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [passwordFor, setPasswordFor] = useState<string | null>(null);
   const invite = useMutation({
-    mutationFn: (body: unknown) => apiSend<{ inviteToken?: string }>("post", "/staff", body),
+    mutationFn: (body: unknown) => apiSend<{ inviteToken?: string; status?: string }>("post", "/staff", body),
     onSuccess: async (result) => {
       setInviteToken(result.inviteToken ?? null);
+      toast.success(
+        result.status === "active"
+          ? "Staff created. They can sign in with the email or phone and password you entered."
+          : "Staff invited.",
+      );
       await client.invalidateQueries({ queryKey: ["staff"] });
     },
   });
@@ -194,7 +207,7 @@ export function StaffPage({ access }: { access: Access }) {
   return (
     <Page title="Staff">
       {error ? <Banner tone="error">{error}</Banner> : null}
-      {inviteToken ? <Banner tone="success">Invite token for development: {inviteToken}</Banner> : null}
+      {inviteToken ? <Banner tone="info">Invite token for development: {inviteToken}</Banner> : null}
       {access.permissions.includes("staff.manage") ? (
         <form
           className="card"
@@ -211,6 +224,7 @@ export function StaffPage({ access }: { access: Access }) {
                 ...(String(form.get("phone") ?? "") ? { phone: String(form.get("phone")) } : {}),
                 roleIds: [String(form.get("roleId"))],
                 ...(String(form.get("branchId") ?? "") ? { branchIds: [String(form.get("branchId"))] } : {}),
+                password: String(form.get("password")),
               });
               formElement.reset();
             } catch (err) {
@@ -226,6 +240,9 @@ export function StaffPage({ access }: { access: Access }) {
           </Field>
           <Field label="Phone">
             <Input name="phone" />
+          </Field>
+          <Field label="Password">
+            <Input name="password" type="password" required minLength={8} />
           </Field>
           <Field label="Role">
             <Select name="roleId" required>
@@ -246,7 +263,7 @@ export function StaffPage({ access }: { access: Access }) {
               ))}
             </Select>
           </Field>
-          <Button type="submit">Invite staff</Button>
+          <Button type="submit">Create staff</Button>
         </form>
       ) : null}
       {access.permissions.includes("roles.manage") ? (
@@ -267,6 +284,7 @@ export function StaffPage({ access }: { access: Access }) {
               });
               formElement.reset();
               await client.invalidateQueries({ queryKey: ["roles"] });
+              toast.success("Role created.");
             } catch (err) {
               setError(apiMessage(err));
             }
@@ -290,12 +308,39 @@ export function StaffPage({ access }: { access: Access }) {
               <td>{row.roles.map((role) => role.name).join(", ")}</td>
               <td>{row.status}</td>
               <td>
+                {access.permissions.includes("staff.manage") && row.status === "invited" ? (
+                  passwordFor === row.id ? (
+                    <form
+                      onSubmit={async (event) => {
+                        event.preventDefault();
+                        const form = new FormData(event.currentTarget);
+                        setError(null);
+                        try {
+                          await apiSend("patch", `/staff/${row.id}`, { password: String(form.get("password")) });
+                          setPasswordFor(null);
+                          toast.success("Staff password saved. They can sign in now.");
+                          await client.invalidateQueries({ queryKey: ["staff"] });
+                        } catch (err) {
+                          setError(apiMessage(err));
+                        }
+                      }}
+                    >
+                      <Input name="password" type="password" required minLength={8} placeholder="New password" />
+                      <Button type="submit">Save password</Button>
+                    </form>
+                  ) : (
+                    <Button className="secondary" type="button" onClick={() => setPasswordFor(row.id)}>
+                      Set password
+                    </Button>
+                  )
+                ) : null}
                 {access.permissions.includes("staff.manage") && row.status === "active" ? (
                   <Button
                     className="secondary"
                     onClick={async () => {
                       try {
                         await apiSend("patch", `/staff/${row.id}`, { status: "disabled" });
+                        toast.success("Staff disabled.");
                         await client.invalidateQueries({ queryKey: ["staff"] });
                       } catch (err) {
                         setError(apiMessage(err));

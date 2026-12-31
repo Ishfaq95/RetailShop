@@ -14,6 +14,7 @@ import { withTransaction } from "../../db/connect.js";
 import { AppError } from "../../http/appError.js";
 import { AuditLogModel } from "../audit/audit.model.js";
 import { UserModel } from "../auth/user.model.js";
+import { BusinessModel } from "../business/business.model.js";
 import { CustomerLedgerModel, CustomerProfileModel, WalletLedgerModel } from "./customer.models.js";
 import { AccountCode, type AccountingService } from "../accounting/accounting.service.js";
 
@@ -71,6 +72,28 @@ export class CustomerService {
       throw new AppError(ErrorCode.NOT_FOUND, "Customer profile was not found");
     }
     return this.toPublic(customer);
+  }
+
+  async listLinkedAccounts(userId: string) {
+    const profiles = await CustomerProfileModel.find({ userId, active: true }).sort({ updatedAt: -1 });
+    const businesses = await BusinessModel.find({
+      _id: { $in: profiles.map((profile) => profile.businessId) },
+      status: { $in: ["trial", "active", "past_due"] },
+    });
+    const businessById = new Map(businesses.map((business) => [business._id.toString(), business]));
+    return profiles.flatMap((profile) => {
+      const business = businessById.get(profile.businessId.toString());
+      if (!business) return [];
+      return [
+        {
+          businessId: business._id.toString(),
+          shopName: business.name,
+          slug: business.slug,
+          receivableMinor: profile.receivableMinor,
+          walletMinor: profile.walletMinor,
+        },
+      ];
+    });
   }
 
   async create(businessId: string, actorId: string, input: CreateCustomerInput, requestId: string) {

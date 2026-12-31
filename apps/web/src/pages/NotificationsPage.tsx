@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiGet, apiGetPage, apiSend } from "../api/client";
-import { Banner, Button, Empty, Page, Pager, QueryState } from "../components/ui";
+import { useToast } from "../components/toast";
+import { Button, Empty, Page, Pager, QueryState } from "../components/ui";
 import { queryError } from "../hooks";
 
 type NotificationRow = {
@@ -17,7 +18,7 @@ type Preferences = { inApp: boolean; push: boolean };
 
 export function NotificationsPage() {
   const client = useQueryClient();
-  const [message, setMessage] = useState<string | null>(null);
+  const toast = useToast();
   const [page, setPage] = useState(1);
   const list = useQuery({
     queryKey: ["notifications", page],
@@ -30,6 +31,7 @@ export function NotificationsPage() {
   const markAll = useMutation({
     mutationFn: () => apiSend("post", "/notifications/read-all", {}),
     onSuccess: async () => {
+      toast.success("All notifications marked read.");
       await client.invalidateQueries({ queryKey: ["notifications"] });
       await client.invalidateQueries({ queryKey: ["notifications-unread"] });
     },
@@ -37,6 +39,7 @@ export function NotificationsPage() {
   const markOne = useMutation({
     mutationFn: (id: string) => apiSend("post", `/notifications/${id}/read`, {}),
     onSuccess: async () => {
+      toast.success("Notification marked read.");
       await client.invalidateQueries({ queryKey: ["notifications"] });
       await client.invalidateQueries({ queryKey: ["notifications-unread"] });
     },
@@ -44,7 +47,7 @@ export function NotificationsPage() {
   const savePrefs = useMutation({
     mutationFn: (next: Preferences) => apiSend("put", "/notification-preferences", next),
     onSuccess: async () => {
-      setMessage("Preferences saved.");
+      toast.success("Preferences saved.");
       await client.invalidateQueries({ queryKey: ["notification-preferences"] });
     },
   });
@@ -60,7 +63,6 @@ export function NotificationsPage() {
         </Button>
       }
     >
-      {message ? <Banner tone="success">{message}</Banner> : null}
       {prefs.data ? (
         <div className="card" style={{ width: "100%", marginBottom: 16 }}>
           <p>In-app alerts: {prefs.data.inApp ? "on" : "off"}</p>

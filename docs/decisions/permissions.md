@@ -74,7 +74,7 @@ Handlers check permission keys, not role names. Roles are bundles of keys. Owner
 |---|---|
 | Owner | All business permissions |
 | Manager | Operations and staff except owner-only settings if later restricted |
-| Cashier | POS, sales read, customer read, payment record |
+| Cashier | POS, sales read, customer orders and delivery, customer read and add, wallet read and top-up, payment record |
 | Inventory | Catalogue read, inventory, purchases receive |
 | Accountant | Accounting, expenses, financial reports, payment read |
 | Delivery | Assigned delivery read/update |

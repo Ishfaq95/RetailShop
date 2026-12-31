@@ -64,7 +64,7 @@ Tests start an in-memory MongoDB replica set. They do not require the local help
 
 ## Password reset in development
 
-Email/SMS providers are not selected. `POST /api/v1/auth/password/forgot` creates a real reset token. Non-production responses include `resetToken` so the reset flow can be completed. Production responses will not include the token.
+`POST /api/v1/auth/password/forgot` creates a 6-digit OTP and emails it through Gmail. Set `GMAIL_USER` and `GMAIL_APP_PASSWORD` in `apps/backend/.env`. The OTP is never shown on the website or returned by the API. Complete the reset with `POST /api/v1/auth/password/reset` using email, OTP, and the new password.
 
 ## Owner website
 

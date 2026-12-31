@@ -48,6 +48,7 @@ import type { ObjectStorage } from "./modules/storage/objectStorage.js";
 import { NotificationService } from "./modules/notifications/notification.service.js";
 import { createNotificationRouter } from "./modules/notifications/notification.routes.js";
 import { createPushProvider } from "./modules/notifications/push.provider.js";
+import { createMailer, type Mailer } from "./modules/mail/mailer.js";
 import { openApiDocument } from "./openapi/document.js";
 
 export type AppLocals = {
@@ -56,15 +57,17 @@ export type AppLocals = {
   notifications: NotificationService;
   inventoryService: InventoryService;
   orderService: OrderService;
+  mailer: Mailer;
 };
 
 export function createApp(
   env: Env,
   logger: Logger,
-  options: { storage?: ObjectStorage; authRateLimitStore?: Store } = {},
+  options: { storage?: ObjectStorage; authRateLimitStore?: Store; mailer?: Mailer } = {},
 ) {
   const app = express();
-  const authService = new AuthService(env);
+  const mailer = options.mailer ?? createMailer(env);
+  const authService = new AuthService(env, mailer);
   const roleService = new RoleService();
   const storage = options.storage ?? new LocalDiskStorage(env.STORAGE_DIR);
   const accountingService = new AccountingService(storage);
@@ -223,6 +226,7 @@ export function createApp(
   app.locals.notifications = notificationService;
   app.locals.inventoryService = inventoryService;
   app.locals.orderService = orderService;
+  app.locals.mailer = mailer;
 
   return app;
 }

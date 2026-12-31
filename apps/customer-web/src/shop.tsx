@@ -1,6 +1,8 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { apiGet, apiGetPage, apiSend, getAccessToken } from "./api/client";
 import type { Cart, PublicCategory, PublicProduct, PublicShop } from "./types";
+
+export { isOutOfStock, stockLabel } from "./stock";
 
 type ShopValue = {
   shop: PublicShop | null;
@@ -22,6 +24,19 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState<PublicProduct[]>([]);
   const [cart, setCart] = useState<Cart | null>(null);
   const [branchId, setBranchId] = useState<string | null>(null);
+  const shopRef = useRef<PublicShop | null>(null);
+  shopRef.current = shop;
+
+  async function refreshCatalog() {
+    const current = shopRef.current;
+    if (!current) return;
+    const [nextShop, nextProducts] = await Promise.all([
+      apiGet<PublicShop>(`/public/shops/${current.slug}`),
+      loadPublicProducts(current.slug),
+    ]);
+    setShop(nextShop);
+    setProducts(nextProducts);
+  }
 
   async function openShop(slug: string) {
     const nextShop = await apiGet<PublicShop>(`/public/shops/${slug}`);
@@ -38,6 +53,21 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     setCart(nextCart);
     setBranchId(nextCart.branchId ?? nextShop.branches[0]?.id ?? null);
   }
+
+  useEffect(() => {
+    if (!shop) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void refreshCatalog();
+    };
+    const timer = window.setInterval(refresh, 60_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [shop?.slug]);
 
   async function saveCart(lines: Cart["lines"]) {
     if (!getAccessToken()) throw new Error("Sign in to add items to the cart");
@@ -90,15 +120,6 @@ export function useShop() {
   const value = useContext(ShopContext);
   if (!value) throw new Error("ShopProvider is required");
   return value;
-}
-
-export function stockLabel(stock?: { available?: string; status?: string }) {
-  if (!stock) return "Stock unavailable";
-  if (stock.available) return `Available ${stock.available}`;
-  if (stock.status === "out_of_stock") return "Out of stock";
-  if (stock.status === "low") return "Low stock";
-  if (stock.status === "in_stock" || stock.status === "available") return "In stock";
-  return stock.status ?? "Stock unavailable";
 }
 
 export function productName(products: PublicProduct[], variantId: string) {

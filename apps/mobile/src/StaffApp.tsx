@@ -653,7 +653,7 @@ function StaffDeliveryDetailScreen({ route }: { route: { params: { deliveryId: s
 
   async function refresh() {
     setJob(await api<DeliveryJob>(`/api/v1/deliveries/${route.params.deliveryId}`));
-    if (canUse(permissions, "staff.read")) setStaff(await api<StaffMember[]>("/api/v1/staff"));
+    if (canUse(permissions, "delivery.manage")) setStaff(await api<StaffMember[]>("/api/v1/deliveries/assignees"));
   }
 
   useEffect(() => {

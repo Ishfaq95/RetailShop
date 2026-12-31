@@ -32,6 +32,7 @@ export const inviteStaffSchema = z
       .optional(),
     roleIds: z.array(objectIdSchema).min(1),
     branchIds: z.array(objectIdSchema).optional(),
+    password: z.string().min(8).max(128).optional(),
   })
   .strict()
   .refine((value) => Boolean(value.email || value.phone), {
@@ -51,6 +52,7 @@ export const updateStaffSchema = z
     roleIds: z.array(objectIdSchema).min(1).optional(),
     branchIds: z.array(objectIdSchema).optional(),
     status: z.enum(["active", "disabled"]).optional(),
+    password: z.string().min(8).max(128).optional(),
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, {

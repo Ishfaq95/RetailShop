@@ -5,6 +5,7 @@ import { apiGet, apiSend, clearTokens, getRefreshToken } from "../api/client";
 import { canUse, navItems } from "../lib/nav";
 import { strings } from "../lib/strings";
 import type { Access, Business, Membership, PublicUser } from "../types";
+import { useToast } from "./toast";
 import { Button, Select } from "./ui";
 
 function formatClock(now: Date) {
@@ -32,6 +33,7 @@ export function AppShell({
   onSwitched: () => void;
   onLogout: () => void;
 }) {
+  const toast = useToast();
   const items = navItems.filter((item) => canUse(access.permissions, item.permission));
   const mainItems = items.filter((item) => item.group !== "more");
   const moreItems = items.filter((item) => item.group === "more");
@@ -90,6 +92,7 @@ export function AppShell({
               value={access.businessId}
               onChange={async (event) => {
                 await apiSend("post", "/businesses/current/switch", { businessId: event.target.value });
+                toast.success("Business switched.");
                 onSwitched();
               }}
             >

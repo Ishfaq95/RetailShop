@@ -282,7 +282,7 @@ export const openApiDocument = {
         tags: ["Auth"],
         summary: "Request a password reset",
         description:
-          "Creates a reset token. Email/SMS is not sent yet. Non-production responses include resetToken so you can complete the reset.",
+          "Creates a 6-digit OTP and emails it to the account Gmail address. The OTP is never returned in the API response.",
         requestBody: jsonBody(
           {
             type: "object",
@@ -300,17 +300,18 @@ export const openApiDocument = {
       post: {
         tags: ["Auth"],
         summary: "Reset a password",
-        description: "Sets a new password with a one-time reset token and revokes existing sessions.",
+        description: "Sets a new password with the emailed 6-digit OTP and revokes existing sessions.",
         requestBody: jsonBody(
           {
             type: "object",
-            required: ["token", "password"],
+            required: ["email", "otp", "password"],
             properties: {
-              token: { type: "string" },
+              email: { type: "string" },
+              otp: { type: "string" },
               password: { type: "string" },
             },
           },
-          { token: "paste-reset-token-here", password: "Password123" },
+          { email: "owner@example.com", otp: "123456", password: "Password123" },
         ),
         responses: {
           "200": success("Password updated"),
@@ -488,7 +489,7 @@ export const openApiDocument = {
         tags: ["Staff"],
         summary: "Invite staff",
         description:
-          "Invites a staff member by email or phone. Email/SMS is not sent yet. Non-production responses include inviteToken.",
+          "Invites a staff member by email or phone. Email/SMS is not sent yet. If password is sent for a new account, the staff member is activated and can sign in immediately. Non-production responses include inviteToken.",
         security: bearer,
         requestBody: jsonBody(
           {
@@ -500,12 +501,14 @@ export const openApiDocument = {
               phone: { type: "string" },
               roleIds: { type: "array", items: objectId },
               branchIds: { type: "array", items: objectId },
+              password: { type: "string", minLength: 8 },
             },
           },
           {
             name: "Cashier One",
             email: "cashier@example.com",
             roleIds: ["665f1c2a9b1e4a0012ab34cd"],
+            password: "Password123",
           },
         ),
         responses: { "201": success("Staff invited"), "403": errorResponse },
@@ -534,7 +537,8 @@ export const openApiDocument = {
       patch: {
         tags: ["Staff"],
         summary: "Update a staff membership",
-        description: "Updates roles, branch limits, or status. The last active owner cannot be disabled.",
+        description:
+          "Updates roles, branch limits, or status. The last active owner cannot be disabled. For invited staff, password activates the account so they can sign in.",
         security: bearer,
         parameters: [pathParam("membershipId", "Membership id")],
         requestBody: jsonBody(
@@ -544,6 +548,7 @@ export const openApiDocument = {
               roleIds: { type: "array", items: objectId },
               branchIds: { type: "array", items: objectId },
               status: { type: "string", enum: ["active", "disabled"] },
+              password: { type: "string", minLength: 8 },
             },
           },
           { status: "disabled" },
@@ -1817,7 +1822,7 @@ export const openApiDocument = {
         tags: ["Public"],
         summary: "List public shop products",
         description:
-          "Returns active customer-visible products. Cost is hidden. Each variant includes stock according to the shop stock visibility setting. Product images include stored local image URLs and uploaded public file URLs. Supports page, limit, and q search on product name or SKU. Default page size is 20.",
+          "Returns active customer-visible products. Cost is hidden. Each variant includes stock according to the shop stock visibility setting: exact returns the current available quantity, in_stock_out returns in_stock or out_of_stock, and availability returns available, low, or out_of_stock. Product images include stored local image URLs and uploaded public file URLs. Supports page, limit, and q search on product name or SKU. Default page size is 20.",
         parameters: [pathParam("slug", "Shop slug"), ...pageParams(), queryParam("q", "Optional product name or SKU search")],
         responses: { "200": success("Public product list"), "404": errorResponse },
       },
@@ -2014,6 +2019,16 @@ export const openApiDocument = {
         responses: { "302": { description: "Redirects to the payment result page" }, "400": errorResponse },
       },
     },
+    "/api/v1/customer/accounts": {
+      get: {
+        tags: ["Customer orders"],
+        summary: "List my shop wallets",
+        description:
+          "Lists the signed-in customer's linked shop accounts. Each row shows that shop's wallet and receivable separately. A customer cannot read another customer's wallets.",
+        security: bearer,
+        responses: { "200": success("Customer shop wallets"), "401": errorResponse },
+      },
+    },
     "/api/v1/customer/businesses/{businessId}/account": {
       get: {
         tags: ["Customer orders"],
@@ -2030,7 +2045,7 @@ export const openApiDocument = {
         tags: ["Orders"],
         summary: "List staff orders",
         description:
-          "Lists orders for the active business. Optional status and branchId filters apply. Branch-limited staff only see allowed branches. Supports page and limit. Default page size is 20.",
+          "Lists orders for the active business. Optional status and branchId filters apply. Branch-limited staff only see allowed branches. Supports page and limit. Default page size is 20. Requires orders.read. Cashiers receive this permission so they can manage shop orders.",
         security: bearer,
         parameters: [
           queryParam("status", "Order status, for example pending"),
@@ -2167,6 +2182,16 @@ export const openApiDocument = {
           { orderId: "665f1c2a9b1e4a0012ab34cd" },
         ),
         responses: { "201": success("Delivery job"), "409": errorResponse },
+      },
+    },
+    "/api/v1/deliveries/assignees": {
+      get: {
+        tags: ["Deliveries"],
+        summary: "List staff who can take a delivery",
+        description:
+          "Lists active staff names for delivery assignment. Requires delivery.manage. This does not grant staff administration.",
+        security: bearer,
+        responses: { "200": success("Delivery assignees"), "403": errorResponse },
       },
     },
     "/api/v1/deliveries/{id}": {

@@ -4,6 +4,7 @@ import { withTransaction } from "../../db/connect.js";
 import { AppError } from "../../http/appError.js";
 import {
   createOpaqueToken,
+  createOtp,
   hashPassword,
   hashToken,
   signAccessToken,
@@ -13,6 +14,7 @@ import { toPublicUser } from "./auth.mapper.js";
 import { PasswordResetModel } from "./passwordReset.model.js";
 import { SessionModel } from "./session.model.js";
 import { UserModel, type UserDocument } from "./user.model.js";
+import type { Mailer } from "../mail/mailer.js";
 
 type IdentityLookup = {
   email?: string;
@@ -20,7 +22,10 @@ type IdentityLookup = {
 };
 
 export class AuthService {
-  constructor(private readonly env: Env) {}
+  constructor(
+    private readonly env: Env,
+    private readonly mailer: Mailer,
+  ) {}
 
   async register(input: {
     name: string;
@@ -111,28 +116,52 @@ export class AuthService {
   }
 
   async requestPasswordReset(input: IdentityLookup) {
+    if (!this.mailer.isConfigured()) {
+      throw new AppError(ErrorCode.INTERNAL_ERROR, "Password reset email is not configured");
+    }
+
     const user = await this.findByIdentity(input);
-    if (!user || user.status !== "active") {
+    if (!user || user.status !== "active" || !user.email) {
       return { accepted: true as const };
     }
 
-    const token = createOpaqueToken();
+    const otp = createOtp();
+    await PasswordResetModel.updateMany(
+      { userId: user._id, usedAt: { $exists: false } },
+      { $set: { usedAt: new Date() } },
+    );
     await PasswordResetModel.create({
       userId: user._id,
-      tokenHash: hashToken(token),
+      tokenHash: hashToken(`${user._id.toString()}:${otp}`),
       expiresAt: new Date(Date.now() + this.env.PASSWORD_RESET_TTL_SECONDS * 1000),
     });
 
-    return {
-      accepted: true as const,
-      resetToken: this.env.NODE_ENV === "production" ? undefined : token,
-    };
+    const minutes = Math.max(1, Math.round(this.env.PASSWORD_RESET_TTL_SECONDS / 60));
+    try {
+      await this.mailer.send({
+        to: user.email,
+        subject: "Your password reset OTP",
+        text: `Your password reset OTP is ${otp}. It expires in ${minutes} minutes. If you did not request this, you can ignore this email.`,
+      });
+    } catch {
+      // Keep the public response the same so a mail failure does not reveal whether the account exists.
+    }
+
+    return { accepted: true as const };
   }
 
-  async resetPassword(token: string, password: string) {
-    const reset = await PasswordResetModel.findOne({ tokenHash: hashToken(token) });
+  async resetPassword(email: string, otp: string, password: string) {
+    const user = await UserModel.findOne({ email: email.toLowerCase() });
+    if (!user || user.status !== "active") {
+      throw new AppError(ErrorCode.UNAUTHENTICATED, "OTP is invalid or expired");
+    }
+
+    const reset = await PasswordResetModel.findOne({
+      userId: user._id,
+      tokenHash: hashToken(`${user._id.toString()}:${otp}`),
+    });
     if (!reset || reset.usedAt || reset.expiresAt.getTime() <= Date.now()) {
-      throw new AppError(ErrorCode.UNAUTHENTICATED, "Reset token is invalid or expired");
+      throw new AppError(ErrorCode.UNAUTHENTICATED, "OTP is invalid or expired");
     }
 
     const passwordHash = await hashPassword(password);

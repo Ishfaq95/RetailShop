@@ -43,6 +43,14 @@ export type ShopAccount = {
   walletMinor: number;
 };
 
+export type CustomerShopWallet = {
+  businessId: string;
+  shopName: string;
+  slug: string;
+  receivableMinor: number;
+  walletMinor: number;
+};
+
 export type PublicCategory = {
   id: string;
   name: string;

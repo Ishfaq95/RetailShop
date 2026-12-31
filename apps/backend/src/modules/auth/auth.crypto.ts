@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomInt } from "node:crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 
@@ -14,6 +14,10 @@ export async function verifyPassword(password: string, passwordHash: string) {
 
 export function createOpaqueToken() {
   return randomBytes(48).toString("base64url");
+}
+
+export function createOtp() {
+  return randomInt(0, 1_000_000).toString().padStart(6, "0");
 }
 
 export function hashToken(token: string) {

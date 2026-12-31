@@ -43,6 +43,8 @@ const envSchema = z.object({
     }, z.boolean().optional()),
   PUBLIC_API_ORIGIN: z.string().url().default("http://localhost:4000"),
   PUBLIC_WEB_ORIGIN: z.string().url().default("http://localhost:5173"),
+  GMAIL_USER: z.preprocess((value) => (value === "" ? undefined : value), z.string().email().optional()),
+  GMAIL_APP_PASSWORD: z.preprocess((value) => (value === "" ? undefined : value), z.string().min(8).optional()),
   JAZZCASH_MERCHANT_ID: z.preprocess((value) => (value === "" ? undefined : value), z.string().min(1).optional()),
   JAZZCASH_PASSWORD: z.preprocess((value) => (value === "" ? undefined : value), z.string().min(1).optional()),
   JAZZCASH_INTEGRITY_SALT: z.preprocess((value) => (value === "" ? undefined : value), z.string().min(1).optional()),

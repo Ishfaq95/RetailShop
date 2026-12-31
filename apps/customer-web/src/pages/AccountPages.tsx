@@ -2,10 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { apiGet, apiGetPage, apiMessage, apiSend } from "../api/client";
-import { formatPkr } from "../money";
+import { formatDuePkr, formatPkr } from "../money";
 import { useShop } from "../shop";
-import type { PublicUser, ShopAccount } from "../types";
-import { Banner, Button, QueryState } from "../ui";
+import type { CustomerShopWallet, PublicUser, ShopAccount } from "../types";
+import { useToast } from "../toast";
+import { Button, QueryState } from "../ui";
 
 type NotificationRow = {
   id: string;
@@ -17,6 +18,11 @@ type NotificationRow = {
 type Preferences = { inApp: boolean; push: boolean };
 
 export function AccountPage({ user }: { user: PublicUser }) {
+  const wallets = useQuery({
+    queryKey: ["customer-accounts"],
+    queryFn: () => apiGet<CustomerShopWallet[]>("/customer/accounts"),
+  });
+
   return (
     <section>
       <h1>Account</h1>
@@ -24,6 +30,26 @@ export function AccountPage({ user }: { user: PublicUser }) {
         <strong>{user.name}</strong>
         <p className="muted">{user.email ?? user.phone ?? "Signed in"}</p>
       </div>
+      <QueryState
+        loading={wallets.isLoading}
+        error={wallets.error ? apiMessage(wallets.error) : null}
+        empty={(wallets.data ?? []).length === 0}
+        emptyText="Open a shop to see your wallet and amount due for that shop."
+      >
+        <div className="wallet-list">
+          {(wallets.data ?? []).map((row) => (
+            <Link key={row.businessId} className="panel wallet-card" to={`/shop/${row.slug}/account`}>
+              <p className="muted">{row.shopName}</p>
+              <strong>Wallet {formatPkr(row.walletMinor)}</strong>
+              {row.receivableMinor > 0 ? (
+                <p className="amount-due">Amount due {formatDuePkr(row.receivableMinor)}</p>
+              ) : (
+                <p className="muted">Amount due {formatPkr(0)}</p>
+              )}
+            </Link>
+          ))}
+        </div>
+      </QueryState>
       <p>
         <Link to="/notifications">Notifications</Link>
       </p>
@@ -33,8 +59,8 @@ export function AccountPage({ user }: { user: PublicUser }) {
 
 export function NotificationsPage() {
   const client = useQueryClient();
+  const toast = useToast();
   const [page, setPage] = useState(1);
-  const [message, setMessage] = useState<string | null>(null);
   const list = useQuery({
     queryKey: ["notifications", page],
     queryFn: () => apiGetPage<NotificationRow[]>("/notifications", { page: String(page), limit: "20" }),
@@ -46,19 +72,21 @@ export function NotificationsPage() {
   const markAll = useMutation({
     mutationFn: () => apiSend("post", "/notifications/read-all", {}),
     onSuccess: async () => {
+      toast.success("All notifications marked read.");
       await client.invalidateQueries({ queryKey: ["notifications"] });
     },
   });
   const markOne = useMutation({
     mutationFn: (id: string) => apiSend("post", `/notifications/${id}/read`, {}),
     onSuccess: async () => {
+      toast.success("Notification marked read.");
       await client.invalidateQueries({ queryKey: ["notifications"] });
     },
   });
   const savePrefs = useMutation({
     mutationFn: (next: Preferences) => apiSend("put", "/notification-preferences", next),
     onSuccess: async () => {
-      setMessage("Preferences saved.");
+      toast.success("Preferences saved.");
       await client.invalidateQueries({ queryKey: ["notification-preferences"] });
     },
   });
@@ -67,7 +95,6 @@ export function NotificationsPage() {
   return (
     <section>
       <h1>Notifications</h1>
-      {message ? <Banner tone="success">{message}</Banner> : null}
       {prefs.data ? (
         <div className="card" style={{ width: "100%", marginBottom: 16 }}>
           <p>In-app alerts: {prefs.data.inApp ? "on" : "off"}</p>
@@ -153,14 +180,18 @@ export function ShopAccountPage() {
         {account.data ? (
           <>
             <div className="panel" style={{ marginBottom: 12 }}>
-              <p className="muted">Receivable</p>
-              <strong>{formatPkr(account.data.receivableMinor)}</strong>
-            </div>
-            <div className="panel" style={{ marginBottom: 12 }}>
               <p className="muted">Wallet</p>
               <strong>{formatPkr(account.data.walletMinor)}</strong>
             </div>
-            <p className="muted">Wallet and receivable stay separate for this shop.</p>
+            <div className="panel" style={{ marginBottom: 12 }}>
+              <p className="muted">Amount due</p>
+              <strong className={account.data.receivableMinor > 0 ? "amount-due" : undefined}>
+                {account.data.receivableMinor > 0
+                  ? formatDuePkr(account.data.receivableMinor)
+                  : formatPkr(0)}
+              </strong>
+            </div>
+            <p className="muted">Wallet is advance with this shop. Amount due is unpaid balance. They stay separate.</p>
           </>
         ) : null}
       </QueryState>

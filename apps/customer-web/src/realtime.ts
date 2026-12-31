@@ -3,7 +3,7 @@ import { getAccessToken } from "./api/client";
 
 let socket: Socket | null = null;
 
-const POLLED_KEYS = ["customer-orders", "customer-order", "notifications"];
+const POLLED_KEYS = ["customer-orders", "customer-order", "notifications", "shop-account", "customer-accounts"];
 
 export function connectRealtime(onEvent: (keys?: string[]) => void) {
   const token = getAccessToken();

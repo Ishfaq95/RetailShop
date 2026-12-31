@@ -77,11 +77,10 @@ export function createAuthRouter(authService: AuthService, businessService: Busi
     "/password/forgot",
     validateBody(forgotPasswordSchema),
     asyncHandler(async (req, res) => {
-      const result = await authService.requestPasswordReset(req.body);
+      await authService.requestPasswordReset(req.body);
       sendData(res, {
         accepted: true,
-        delivery: "pending_provider",
-        ...(result.resetToken ? { resetToken: result.resetToken } : {}),
+        delivery: "email",
       });
     }),
   );
@@ -90,7 +89,7 @@ export function createAuthRouter(authService: AuthService, businessService: Busi
     "/password/reset",
     validateBody(resetPasswordSchema),
     asyncHandler(async (req, res) => {
-      await authService.resetPassword(req.body.token, req.body.password);
+      await authService.resetPassword(req.body.email, req.body.otp, req.body.password);
       sendData(res, { reset: true });
     }),
   );

@@ -82,7 +82,7 @@ export class StaffService {
           [
             {
               name: input.name,
-              passwordHash: await hashPassword(createOpaqueToken()),
+              passwordHash: await hashPassword(input.password ?? createOpaqueToken()),
               ...(input.email ? { email: input.email } : {}),
               ...(input.phone ? { phone: input.phone } : {}),
             },
@@ -91,6 +91,8 @@ export class StaffService {
         );
         user = created ?? null;
         createdUser = true;
+      } else if (input.password) {
+        throw new AppError(ErrorCode.CONFLICT, "This email or phone already has an account. Invite without a password.");
       }
       if (!user) {
         throw new AppError(ErrorCode.INTERNAL_ERROR, "Unable to create staff user");
@@ -111,7 +113,7 @@ export class StaffService {
             businessId,
             roleIds: input.roleIds,
             branchIds: input.branchIds ?? [],
-            status: "invited",
+            status: input.password && createdUser ? "active" : "invited",
           },
         ],
         { session },
@@ -129,7 +131,8 @@ export class StaffService {
             userId: user._id,
             tokenHash: hashToken(token),
             expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-            mustSetPassword: createdUser,
+            mustSetPassword: createdUser && !input.password,
+            ...(input.password && createdUser ? { acceptedAt: new Date() } : {}),
           },
         ],
         { session },
@@ -204,6 +207,25 @@ export class StaffService {
     if (input.branchIds) {
       await this.requireBusinessBranches(businessId, input.branchIds);
       membership.branchIds = input.branchIds as unknown as typeof membership.branchIds;
+    }
+    if (input.password) {
+      if (membership.status !== "invited") {
+        throw new AppError(ErrorCode.CONFLICT, "A password can be set only for invited staff");
+      }
+      const user = await UserModel.findById(membership.userId);
+      if (!user) {
+        throw new AppError(ErrorCode.NOT_FOUND, "Staff user was not found");
+      }
+      const invite = await StaffInviteModel.findOne({ membershipId: membership._id }).sort({ createdAt: -1 });
+      if (invite?.mustSetPassword) {
+        user.passwordHash = await hashPassword(input.password);
+        await user.save();
+      }
+      membership.status = "active";
+      await StaffInviteModel.updateMany(
+        { membershipId: membership._id, acceptedAt: { $exists: false } },
+        { acceptedAt: new Date() },
+      );
     }
     if (input.status) {
       if (input.status === "disabled") {

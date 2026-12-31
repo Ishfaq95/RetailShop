@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiGet, apiGetPage, apiMessage, apiSend, apiUpload } from "../api/client";
+import { useToast } from "../components/toast";
 import { Banner, Button, Field, Input, Page, Pager, QueryState, Select, Table } from "../components/ui";
 import { queryError, useBranches } from "../hooks";
 import { formatPkr, rupeesToMinor } from "../lib/money";
@@ -18,6 +19,7 @@ type Journal = { id: string; memo: string; postedAt: string };
 
 export function CustomersPage({ access }: { access: Access }) {
   const client = useQueryClient();
+  const toast = useToast();
   const [page, setPage] = useState(1);
   const customers = useQuery({
     queryKey: ["customers", page],
@@ -47,6 +49,7 @@ export function CustomersPage({ access }: { access: Access }) {
                 ...(String(form.get("phone") ?? "") ? { phone: String(form.get("phone")) } : {}),
               });
               await client.invalidateQueries({ queryKey: ["customers"] });
+              toast.success("Customer added.");
             } catch (err) {
               setError(apiMessage(err));
             }
@@ -103,6 +106,7 @@ export function CustomersPage({ access }: { access: Access }) {
                   });
                   await client.invalidateQueries({ queryKey: ["customers"] });
                   await client.invalidateQueries({ queryKey: ["statement", selected] });
+                  toast.success("Payment recorded.");
                 } catch (err) {
                   setError(apiMessage(err));
                 }
@@ -122,6 +126,7 @@ export function CustomersPage({ access }: { access: Access }) {
 
 export function WalletsPage({ access }: { access: Access }) {
   const client = useQueryClient();
+  const toast = useToast();
   const customers = useQuery({ queryKey: ["customers"], queryFn: () => apiGet<Customer[]>("/customers", { limit: "100" }) });
   const [selected, setSelected] = useState<string | null>(null);
   const wallet = useQuery({
@@ -171,6 +176,7 @@ export function WalletsPage({ access }: { access: Access }) {
                   });
                   await client.invalidateQueries({ queryKey: ["wallet", selected] });
                   await client.invalidateQueries({ queryKey: ["customers"] });
+                  toast.success("Wallet topped up.");
                 } catch (err) {
                   setError(apiMessage(err));
                 }
@@ -195,6 +201,7 @@ export function WalletsPage({ access }: { access: Access }) {
                     reason: String(form.get("reason")),
                   });
                   await client.invalidateQueries({ queryKey: ["wallet", selected] });
+                  toast.success("Wallet adjusted.");
                 } catch (err) {
                   setError(apiMessage(err));
                 }
@@ -223,6 +230,7 @@ export function WalletsPage({ access }: { access: Access }) {
 
 export function PaymentsPage({ access }: { access: Access }) {
   const client = useQueryClient();
+  const toast = useToast();
   const [page, setPage] = useState(1);
   const payments = useQuery({
     queryKey: ["payments", page],
@@ -250,6 +258,7 @@ export function PaymentsPage({ access }: { access: Access }) {
                       try {
                         await apiSend("post", `/payments/${payment.id}/confirm`, {});
                         await client.invalidateQueries({ queryKey: ["payments"] });
+                        toast.success("Payment confirmed.");
                       } catch (err) {
                         setError(apiMessage(err));
                       }
@@ -270,6 +279,7 @@ export function PaymentsPage({ access }: { access: Access }) {
                           reason: "Refund from website",
                         });
                         await client.invalidateQueries({ queryKey: ["refunds"] });
+                        toast.success("Refund posted.");
                       } catch (err) {
                         setError(apiMessage(err));
                       }
@@ -308,11 +318,12 @@ export function PaymentsPage({ access }: { access: Access }) {
 
 export function DeliveryPage({ access }: { access: Access }) {
   const client = useQueryClient();
+  const toast = useToast();
   const jobs = useQuery({ queryKey: ["deliveries"], queryFn: () => apiGet<Delivery[]>("/deliveries") });
   const staff = useQuery({
-    queryKey: ["staff"],
-    enabled: access.permissions.includes("staff.read") && access.permissions.includes("delivery.manage"),
-    queryFn: () => apiGet<StaffRow[]>("/staff"),
+    queryKey: ["delivery-assignees"],
+    enabled: access.permissions.includes("delivery.manage"),
+    queryFn: () => apiGet<StaffRow[]>("/deliveries/assignees"),
   });
   const [error, setError] = useState<string | null>(null);
   const [assignee, setAssignee] = useState<Record<string, string>>({});
@@ -354,6 +365,7 @@ export function DeliveryPage({ access }: { access: Access }) {
                         try {
                           await apiSend("post", `/deliveries/${job.id}/assign`, { membershipId });
                           await client.invalidateQueries({ queryKey: ["deliveries"] });
+                          toast.success("Delivery assigned.");
                         } catch (err) {
                           setError(apiMessage(err));
                         }
@@ -370,6 +382,7 @@ export function DeliveryPage({ access }: { access: Access }) {
                       try {
                         await apiSend("post", `/deliveries/${job.id}/complete`, {});
                         await client.invalidateQueries({ queryKey: ["deliveries"] });
+                        toast.success("Delivery completed.");
                       } catch (err) {
                         setError(apiMessage(err));
                       }
@@ -385,6 +398,7 @@ export function DeliveryPage({ access }: { access: Access }) {
                       try {
                         await apiSend("post", `/deliveries/${job.id}/fail`, { reason: "Failed from website" });
                         await client.invalidateQueries({ queryKey: ["deliveries"] });
+                        toast.success("Delivery marked failed.");
                       } catch (err) {
                         setError(apiMessage(err));
                       }
@@ -401,6 +415,7 @@ export function DeliveryPage({ access }: { access: Access }) {
                     if (!file) return;
                     try {
                       await apiUpload(`/deliveries/${job.id}/proof`, file, "file");
+                      toast.success("Delivery proof uploaded.");
                     } catch (err) {
                       setError(apiMessage(err));
                     }
@@ -417,6 +432,7 @@ export function DeliveryPage({ access }: { access: Access }) {
 
 export function ExpensesPage() {
   const client = useQueryClient();
+  const toast = useToast();
   const branches = useBranches(true);
   const categories = useQuery({ queryKey: ["expense-categories"], queryFn: () => apiGet<Array<{ id: string; name: string }>>("/expense-categories") });
   const expenses = useQuery({ queryKey: ["expenses"], queryFn: () => apiGet<Expense[]>("/expenses") });
@@ -435,6 +451,7 @@ export function ExpensesPage() {
           try {
             await apiSend("post", "/expense-categories", { name: String(form.get("name")) });
             await client.invalidateQueries({ queryKey: ["expense-categories"] });
+            toast.success("Expense category added.");
           } catch (err) {
             setError(apiMessage(err));
           }
@@ -463,6 +480,7 @@ export function ExpensesPage() {
             const file = (event.currentTarget.elements.namedItem("file") as HTMLInputElement | null)?.files?.[0];
             if (file) await apiUpload(`/expenses/${created.id}/attachments`, file);
             await client.invalidateQueries({ queryKey: ["expenses"] });
+            toast.success("Expense recorded.");
           } catch (err) {
             setError(apiMessage(err));
           }
@@ -525,6 +543,7 @@ export function ExpensesPage() {
 
 export function CashPage() {
   const client = useQueryClient();
+  const toast = useToast();
   const branches = useBranches(true);
   const sessions = useQuery({ queryKey: ["cash-sessions"], queryFn: () => apiGet<CashSession[]>("/cash-sessions") });
   const [error, setError] = useState<string | null>(null);
@@ -544,6 +563,7 @@ export function CashPage() {
               openingFloatMinor: rupeesToMinor(String(form.get("float"))),
             });
             await client.invalidateQueries({ queryKey: ["cash-sessions"] });
+            toast.success("Cash session opened.");
           } catch (err) {
             setError(apiMessage(err));
           }
@@ -584,6 +604,7 @@ export function CashPage() {
                             reason: "Cash in from website",
                           });
                           await client.invalidateQueries({ queryKey: ["cash-sessions"] });
+                          toast.success("Cash in recorded.");
                         } catch (err) {
                           setError(apiMessage(err));
                         }
@@ -601,6 +622,7 @@ export function CashPage() {
                             countedCashMinor: rupeesToMinor(counted),
                           });
                           await client.invalidateQueries({ queryKey: ["cash-sessions"] });
+                          toast.success("Cash session closed.");
                         } catch (err) {
                           setError(apiMessage(err));
                         }
@@ -621,6 +643,7 @@ export function CashPage() {
 
 export function AccountingPage({ access }: { access: Access }) {
   const client = useQueryClient();
+  const toast = useToast();
   const accounts = useQuery({ queryKey: ["accounts"], queryFn: () => apiGet<Account[]>("/accounts") });
   const journals = useQuery({ queryKey: ["journals"], queryFn: () => apiGet<Journal[]>("/journals") });
   const trial = useQuery({
@@ -665,6 +688,7 @@ export function AccountingPage({ access }: { access: Access }) {
                 ],
               });
               await client.invalidateQueries({ queryKey: ["journals"] });
+              toast.success("Journal posted.");
             } catch (err) {
               setError(apiMessage(err));
             }
@@ -711,6 +735,7 @@ export function AccountingPage({ access }: { access: Access }) {
                       try {
                         await apiSend("post", `/journals/${journal.id}/reverse`, { reason: "Reversed from website" });
                         await client.invalidateQueries({ queryKey: ["journals"] });
+                        toast.success("Journal reversed.");
                       } catch (err) {
                         setError(apiMessage(err));
                       }

@@ -61,7 +61,11 @@ export const forgotPasswordSchema = z
 
 export const resetPasswordSchema = z
   .object({
-    token: z.string().min(20),
+    email: emailSchema,
+    otp: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, "OTP must be 6 digits"),
     password: passwordSchema,
   })
   .strict();

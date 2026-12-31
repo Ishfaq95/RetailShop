@@ -2,9 +2,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { apiGet, clearTokens, getAccessToken } from "./api/client";
-import { formatPkr } from "./money";
+import { formatDuePkr, formatPkr } from "./money";
 import { AccountPage, NotificationsPage, ShopAccountPage } from "./pages/AccountPages";
-import { ForgotPage, LoginPage, RegisterPage, ResetPage } from "./pages/AuthPages";
+import { LoginPage, RegisterPage } from "./pages/AuthPages";
 import {
   CartPage,
   CheckoutPage,
@@ -17,7 +17,7 @@ import {
 } from "./pages/ShopPages";
 import { connectRealtime } from "./realtime";
 import { ShopProvider, useShop } from "./shop";
-import type { PublicUser } from "./types";
+import type { CustomerShopWallet, PublicUser, ShopAccount } from "./types";
 import { Banner, Button } from "./ui";
 
 function shopSlugFromPath(pathname: string) {
@@ -130,6 +130,24 @@ function StoreHeader({
   const { shop, cart } = useShop();
   const cartCount = shopSlug && shop?.slug === shopSlug ? (cart?.lines.length ?? 0) : 0;
   const cartTo = shopSlug ? `/shop/${shopSlug}/cart` : "/";
+  const account = useQuery({
+    queryKey: ["shop-account", shop?.id],
+    enabled: Boolean(token && shop?.id && shop.slug === shopSlug),
+    queryFn: () => apiGet<ShopAccount>(`/customer/businesses/${shop!.id}/account`),
+  });
+  const wallets = useQuery({
+    queryKey: ["customer-accounts"],
+    enabled: Boolean(token),
+    queryFn: () => apiGet<CustomerShopWallet[]>("/customer/accounts"),
+  });
+  const directoryAccount = !shopSlug && (wallets.data?.length ?? 0) === 1 ? wallets.data?.[0] : undefined;
+  const walletMinor = account.data?.walletMinor ?? directoryAccount?.walletMinor;
+  const dueMinor = account.data?.receivableMinor ?? directoryAccount?.receivableMinor ?? 0;
+  const walletTo = shopSlug
+    ? `/shop/${shopSlug}/account`
+    : directoryAccount
+      ? `/shop/${directoryAccount.slug}/account`
+      : "/account";
 
   return (
     <header className="topbar">
@@ -144,6 +162,20 @@ function StoreHeader({
       <div className="header-actions">
         {token ? (
           <>
+            {typeof walletMinor === "number" ? (
+              <Link className="header-wallet" to={walletTo}>
+                Wallet {formatPkr(walletMinor)}
+              </Link>
+            ) : token && (wallets.data?.length ?? 0) > 1 ? (
+              <Link className="header-wallet" to="/account">
+                Wallets
+              </Link>
+            ) : null}
+            {dueMinor > 0 ? (
+              <Link className="header-due" to={walletTo}>
+                Amount due {formatDuePkr(dueMinor)}
+              </Link>
+            ) : null}
             <Link className="header-link" to="/orders">
               Orders
             </Link>
@@ -240,8 +272,8 @@ export function App() {
         <Routes>
           <Route path="/login" element={<LoginPage sessionExpired={sessionExpired} />} />
           <Route path="/register" element={<RegisterPage />} />
-          <Route path="/forgot" element={<ForgotPage />} />
-          <Route path="/reset" element={<ResetPage />} />
+          <Route path="/forgot" element={<Navigate to="/login" replace />} />
+          <Route path="/reset" element={<Navigate to="/login" replace />} />
         </Routes>
       </>
     );

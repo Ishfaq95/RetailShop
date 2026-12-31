@@ -142,7 +142,7 @@ You should **not** find product, stock, POS, or order screens yet.
 - No staff roles
 - No products, stock, sales, or orders
 - No website or mobile screens
-- Password reset does **not** send email/SMS yet
+- Password reset sends a Gmail OTP and does not return the OTP in the API response
 - `/auth/me` returns `memberships: []` because shops are not built yet
 
 ### Manual checks
@@ -265,13 +265,14 @@ Then call `/auth/me` with the old access token. Expect: HTTP 401.
 }
 ```
 
-Expect: HTTP 200 and a `resetToken` because this is development. No email is sent yet.
+Expect: HTTP 200. The OTP is emailed to Gmail and is not returned in the response.
 
 `POST http://localhost:4000/api/v1/auth/password/reset`
 
 ```json
 {
-  "token": "<resetToken>",
+  "email": "manual.tester@example.com",
+  "otp": "<otp-from-gmail>",
   "password": "NewPassword123"
 }
 ```
@@ -912,7 +913,7 @@ Phase 7 is manually accepted if a purchase order does not change stock, a partia
 - Wallet top-up, spend, and adjustments
 - Separate receivable and wallet statements
 - The same person can have a different wallet in each shop
-- Cashier can list customers and record a receivable payment, but cannot create a customer or top up a wallet
+- Cashier can list customers, add a customer, record a receivable payment, and top up a wallet
 
 ### What is pending
 
@@ -1007,15 +1008,17 @@ Login as the cashier from Phase 4.
 
 `GET /api/v1/customers` should work.
 
-`POST /api/v1/customers` should return HTTP 403.
+`POST /api/v1/customers` should work.
 
 `POST /api/v1/customers/<customerId>/payments` should work.
 
-`POST /api/v1/wallets/topups` should return HTTP 403.
+`POST /api/v1/wallets/topups` should work.
+
+`POST /api/v1/wallets/adjustments` should return HTTP 403.
 
 ### Phase 8 pass rule
 
-Phase 8 is manually accepted if wallet and unpaid credit stay separate, overspend and overpay are rejected, one shop cannot read another shop’s customer, and a cashier cannot top up a wallet.
+Phase 8 is manually accepted if wallet and unpaid credit stay separate, overspend and overpay are rejected, one shop cannot read another shop’s customer, a cashier can add a customer and top up a wallet, and a cashier cannot adjust a wallet.
 
 ---
 
@@ -1296,13 +1299,13 @@ On a new confirmed order, `POST /api/v1/orders/<orderId>/cancel` with a reason s
 
 A pending order can be rejected with a reason. Reserved stock should return to available.
 
-Login as a cashier. Confirm should return HTTP 403.
+Login as a cashier. `GET /api/v1/orders` should list the shop orders. Confirm should succeed.
 
 A different shop owner should get HTTP 404 for this order id.
 
 ### Phase 11 pass rule
 
-Phase 11 is manually accepted if staff can confirm an order so it no longer expires, partial fulfilment posts only the fulfilled quantity, cancel or reject releases leftover reserved stock, and a cashier cannot manage orders.
+Phase 11 is manually accepted if staff can confirm an order so it no longer expires, partial fulfilment posts only the fulfilled quantity, cancel or reject releases leftover reserved stock, and a cashier can manage shop orders.
 
 ---
 
@@ -1371,11 +1374,11 @@ As the assigned rider, `POST /api/v1/deliveries/<id>/fail` with a reason. Reserv
 
 #### 5. Permissions
 
-A cashier `GET /api/v1/deliveries` should return HTTP 403. Another shop owner should get HTTP 404 for this job id. Delivery staff should see only jobs assigned to them.
+A cashier `GET /api/v1/deliveries` should return HTTP 200. Another shop owner should get HTTP 404 for this job id. Delivery staff should see only jobs assigned to them.
 
 ### Phase 12 pass rule
 
-Phase 12 is manually accepted if a delivery cannot go out unassigned, handover posts stock and receivable, failed delivery keeps unfulfilled reserved stock, and a cashier cannot manage delivery jobs.
+Phase 12 is manually accepted if a delivery cannot go out unassigned, handover posts stock and receivable, failed delivery keeps unfulfilled reserved stock, and a cashier can manage delivery jobs.
 
 ---
 
@@ -1631,7 +1634,7 @@ Open the **Orders** tab. Confirm a pending order. The status should change to co
 
 #### 3. Cashier permissions
 
-Sign in as a cashier, then open the staff workspace. The workspace should show sales, payment, and receivable counters. **Orders**, **Stock**, and **Delivery** tabs should be hidden. `GET /api/v1/orders` for that cashier should still return HTTP 403.
+Sign in as a cashier, then open the staff workspace. The workspace should show sales, payment, receivable, and open-order counters. **Orders** and **Delivery** tabs should be visible. **Stock** should stay hidden. `GET /api/v1/orders` for that cashier should return HTTP 200.
 
 #### 4. Customer switch
 
@@ -1639,7 +1642,7 @@ From staff **More**, tap **Shop as customer**. The shop directory should open. *
 
 ### Phase 16 pass rule
 
-Phase 16 is manually accepted if an owner can see live dashboard, order, and stock data on the phone, and a cashier cannot open order or stock actions.
+Phase 16 is manually accepted if an owner can see live dashboard, order, and stock data on the phone, a cashier can open Orders and Delivery, and a cashier cannot open stock actions.
 
 ### Phase 14 pass rule
 
@@ -1671,7 +1674,7 @@ Keep Mongo, the API, and the website running. Restart the API if it was started 
 
 #### 1. Owner inbox after a customer order
 
-Sign in on the website as `owner.p16.20261221p16@example.com` / `Password123`. Open **Notifications**. On the phone, sign in as a customer, open **Phase Sixteen Shop**, and place a pickup order. Within a few seconds the website inbox should show a new order notification. Open **Orders** and confirm the same order is there.
+Sign in on the website as `owner.p16.20261221p16@example.com` / `Password123`. Open **Notifications**. On the phone, sign in as a customer, open **Phase Sixteen Shop**, and place a pickup order. Within a few seconds the website inbox should show a new order notification. Open **Orders** and confirm the same order is there. Sign in as a cashier for that shop. The cashier **Notifications** inbox and **Orders** tab should show the same new order.
 
 #### 2. Customer inbox
 
@@ -1691,7 +1694,7 @@ Authorize with an access token. `GET /api/v1/notifications` should return the in
 
 ### Phase 17 pass rule
 
-Phase 17 is manually accepted if a new order creates an in-app notification for the shop owner and the customer, another shop does not see that event, and the order itself remains readable over HTTP if the socket is disconnected.
+Phase 17 is manually accepted if a new order creates an in-app notification for the shop owner, the cashier, and the customer, another shop does not see that event, and the order itself remains readable over HTTP if the socket is disconnected.
 
 ---
 

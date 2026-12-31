@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { apiMessage, apiSend, saveTokens } from "../api/client";
+import { useToast } from "../components/toast";
 import { Banner, Button, Field, Input } from "../components/ui";
 
 async function startSession(
@@ -67,8 +68,7 @@ export function LoginPage({ sessionExpired }: { sessionExpired: boolean }) {
           Sign in
         </Button>
         <p className="muted">
-          <Link to="/register">Create an account</Link> · <Link to="/forgot">Forgot password</Link> ·{" "}
-          <Link to="/invite">Accept invite</Link>
+          <Link to="/register">Create an account</Link> · <Link to="/invite">Accept invite</Link>
         </p>
       </form>
     </div>
@@ -131,7 +131,7 @@ export function RegisterPage() {
 export function ForgotPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [token, setToken] = useState<string | null>(null);
+  const [email, setEmail] = useState("");
   const form = useForm<{ email: string; phone: string }>({ defaultValues: { email: "", phone: "" } });
 
   return (
@@ -141,12 +141,12 @@ export function ForgotPage() {
         onSubmit={form.handleSubmit(async (values) => {
           setError(null);
           try {
-            const result = await apiSend<{ resetToken?: string }>("post", "/auth/password/forgot", {
+            await apiSend("post", "/auth/password/forgot", {
               ...(values.email ? { email: values.email } : {}),
               ...(values.phone ? { phone: values.phone } : {}),
             });
-            setToken(result.resetToken ?? null);
-            setMessage("If the account exists, a reset was created. Email/SMS delivery is not configured yet.");
+            setEmail(values.email);
+            setMessage("If the account exists, an OTP was sent to Gmail.");
           } catch (err) {
             setError(apiMessage(err));
           }
@@ -155,18 +155,18 @@ export function ForgotPage() {
         <h1>Forgot password</h1>
         {error ? <Banner tone="error">{error}</Banner> : null}
         {message ? <Banner tone="info">{message}</Banner> : null}
-        {token ? (
-          <Banner tone="success">
-            Development reset token: {token}. <Link to={`/reset?token=${encodeURIComponent(token)}`}>Reset now</Link>
-          </Banner>
-        ) : null}
         <Field label="Email">
           <Input type="email" {...form.register("email")} />
         </Field>
         <Field label="Phone">
           <Input {...form.register("phone")} />
         </Field>
-        <Button type="submit">Request reset</Button>
+        <Button type="submit">Send OTP</Button>
+        {message ? (
+          <p>
+            <Link to={email ? `/reset?email=${encodeURIComponent(email)}` : "/reset"}>Enter OTP</Link>
+          </p>
+        ) : null}
       </form>
     </div>
   );
@@ -174,10 +174,11 @@ export function ForgotPage() {
 
 export function ResetPage() {
   const navigate = useNavigate();
+  const toast = useToast();
   const [params] = useSearchParams();
   const [error, setError] = useState<string | null>(null);
-  const form = useForm<{ token: string; password: string }>({
-    defaultValues: { token: params.get("token") ?? "", password: "" },
+  const form = useForm<{ email: string; otp: string; password: string }>({
+    defaultValues: { email: params.get("email") ?? "", otp: "", password: "" },
   });
 
   return (
@@ -188,6 +189,7 @@ export function ResetPage() {
           setError(null);
           try {
             await apiSend("post", "/auth/password/reset", values);
+            toast.success("Password updated.");
             navigate("/login");
           } catch (err) {
             setError(apiMessage(err));
@@ -196,8 +198,11 @@ export function ResetPage() {
       >
         <h1>Reset password</h1>
         {error ? <Banner tone="error">{error}</Banner> : null}
-        <Field label="Reset token">
-          <Input {...form.register("token")} />
+        <Field label="Email">
+          <Input type="email" {...form.register("email")} />
+        </Field>
+        <Field label="OTP from Gmail">
+          <Input inputMode="numeric" autoComplete="one-time-code" {...form.register("otp")} />
         </Field>
         <Field label="New password">
           <Input type="password" {...form.register("password")} />
@@ -210,6 +215,7 @@ export function ResetPage() {
 
 export function InvitePage() {
   const navigate = useNavigate();
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const form = useForm<{ token: string; password: string }>({ defaultValues: { token: "", password: "" } });
 
@@ -224,6 +230,7 @@ export function InvitePage() {
               token: values.token,
               ...(values.password ? { password: values.password } : {}),
             });
+            toast.success("Invite accepted.");
             navigate("/login");
           } catch (err) {
             setError(apiMessage(err));
@@ -245,6 +252,7 @@ export function InvitePage() {
 }
 
 export function OnboardPage({ onDone }: { onDone: () => void }) {
+  const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const form = useForm<{ name: string; slug: string; branchName: string }>({
     defaultValues: { name: "", slug: "", branchName: "Main" },
@@ -262,6 +270,7 @@ export function OnboardPage({ onDone }: { onDone: () => void }) {
               ...(values.slug ? { slug: values.slug } : {}),
               ...(values.branchName ? { branchName: values.branchName } : {}),
             });
+            toast.success("Business created.");
             onDone();
           } catch (err) {
             setError(apiMessage(err));

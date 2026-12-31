@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiGet, apiGetPage, apiMessage, apiSend } from "../api/client";
 import { ReceiptPrint, type SaleReceipt } from "../components/ReceiptPrint";
+import { useToast } from "../components/toast";
 import { Banner, Button, Field, Input, QueryState, Select } from "../components/ui";
 import { queryError, useBranches } from "../hooks";
 import { formatPkr, rupeesToMinor } from "../lib/money";
@@ -16,7 +17,7 @@ type Product = {
   images?: Array<{ fileId: string; url: string }>;
   variants: Array<{ id: string; sku: string; defaultPriceMinor: number }>;
 };
-type Customer = { id: string; name: string };
+type Customer = { id: string; name: string; walletMinor?: number };
 type CartLine = { variantId: string; name: string; sku: string; image: string | null; quantity: number; priceMinor: number };
 type Sale = {
   id: string;
@@ -42,6 +43,7 @@ function productImage(product: Product) {
 
 export function PosPage({ access, business }: { access: Access; business: Business | null }) {
   const client = useQueryClient();
+  const toast = useToast();
   const branches = useBranches(true);
   const searchRef = useRef<HTMLInputElement>(null);
   const saleRef = useRef<HTMLElement>(null);
@@ -76,10 +78,27 @@ export function PosPage({ access, business }: { access: Access; business: Busine
   const [cash, setCash] = useState("");
   const [bank, setBank] = useState("");
   const [cashTouched, setCashTouched] = useState(false);
+  const [payFromWallet, setPayFromWallet] = useState(false);
+  const [walletAmount, setWalletAmount] = useState("");
+  const [walletAmountTouched, setWalletAmountTouched] = useState(false);
+  const [addRemainingToWallet, setAddRemainingToWallet] = useState(false);
+  const [customerQuery, setCustomerQuery] = useState("");
+  const [customerMenuOpen, setCustomerMenuOpen] = useState(false);
+  const [showNewCustomer, setShowNewCustomer] = useState(false);
+  const [newCustomerName, setNewCustomerName] = useState("");
+  const [newCustomerPhone, setNewCustomerPhone] = useState("");
+  const [addedCustomer, setAddedCustomer] = useState<Customer | null>(null);
   const [showPayOptions, setShowPayOptions] = useState(false);
   const [receipt, setReceipt] = useState<Sale | null>(null);
+  const [walletLeftMinor, setWalletLeftMinor] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [savingCustomer, setSavingCustomer] = useState(false);
+  const wallet = useQuery({
+    queryKey: ["wallet", customerId],
+    enabled: Boolean(customerId) && access.permissions.includes("wallet.read"),
+    queryFn: () => apiGet<{ walletMinor: number }>(`/customers/${customerId}/wallet`),
+  });
   const taxRateBps = business?.settings.taxRateBps ?? 0;
 
   useEffect(() => {
@@ -88,6 +107,14 @@ export function PosPage({ access, business }: { access: Access; business: Busine
     const first = allowed[0] ?? branches.data?.[0];
     if (first) setBranchId(first.id);
   }, [access.allowedBranchIds, branchId, branches.data]);
+
+  const customerChoices = useMemo(() => {
+    const list = customers.data ?? [];
+    const withAdded = addedCustomer && !list.some((customer) => customer.id === addedCustomer.id) ? [...list, addedCustomer] : list;
+    const query = customerQuery.trim().toLowerCase();
+    return query ? withAdded.filter((customer) => customer.name.toLowerCase().includes(query)) : withAdded;
+  }, [addedCustomer, customerQuery, customers.data]);
+  const selectedCustomer = (customers.data ?? []).find((customer) => customer.id === customerId) ?? (addedCustomer?.id === customerId ? addedCustomer : undefined);
 
   const visible = useMemo(() => {
     return (products.data ?? [])
@@ -106,13 +133,40 @@ export function PosPage({ access, business }: { access: Access; business: Busine
   const subtotalMinor = cart.reduce((sum, line) => sum + Math.round(line.quantity * line.priceMinor), 0);
   const taxMinor = cart.reduce((sum, line) => sum + taxMinorFromRate(Math.round(line.quantity * line.priceMinor), taxRateBps), 0);
   const totalMinor = subtotalMinor + taxMinor;
+  const walletBalanceMinor = wallet.data?.walletMinor ?? 0;
+  const bankMinor = rupeesToMinor(bank);
+  const maxWalletPayMinor = Math.min(walletBalanceMinor, totalMinor);
+  const requestedWalletMinor = rupeesToMinor(walletAmount);
+  const walletPayMinor = payFromWallet && customerId ? Math.min(Math.max(requestedWalletMinor, 0), maxWalletPayMinor) : 0;
+  const dueAfterWalletMinor = Math.max(0, totalMinor - walletPayMinor);
+  const dueAfterBankMinor = Math.max(0, dueAfterWalletMinor - bankMinor);
+  const receivedMinor = rupeesToMinor(cash);
+  const cashAppliedMinor = Math.min(Math.max(receivedMinor, 0), dueAfterBankMinor);
+  const remainingCashMinor = Math.max(0, receivedMinor - cashAppliedMinor);
+  const shortfallMinor = Math.max(0, dueAfterBankMinor - cashAppliedMinor);
+  const walletAfterMinor = walletBalanceMinor - walletPayMinor + (addRemainingToWallet ? remainingCashMinor : 0);
 
   useEffect(() => {
-    if (!cashTouched) setCash(totalMinor > 0 ? (totalMinor / 100).toFixed(2) : "");
-  }, [cashTouched, totalMinor]);
+    if (!cashTouched) setCash(dueAfterBankMinor > 0 ? (dueAfterBankMinor / 100).toFixed(2) : "");
+  }, [cashTouched, dueAfterBankMinor]);
+
+  useEffect(() => {
+    if (payFromWallet && !walletAmountTouched) {
+      setWalletAmount(maxWalletPayMinor > 0 ? (maxWalletPayMinor / 100).toFixed(2) : "");
+    }
+  }, [maxWalletPayMinor, payFromWallet, walletAmountTouched]);
+
+  useEffect(() => {
+    setPayFromWallet(false);
+    setWalletAmount("");
+    setWalletAmountTouched(false);
+    setAddRemainingToWallet(false);
+    setWalletLeftMinor(null);
+  }, [customerId]);
 
   function addItem(item: { id: string; name: string; sku: string; image: string | null; defaultPriceMinor: number }) {
     setReceipt(null);
+    setWalletLeftMinor(null);
     setCart((current) => {
       const existing = current.find((line) => line.variantId === item.id);
       if (existing) {
@@ -128,15 +182,81 @@ export function PosPage({ access, business }: { access: Access; business: Busine
     );
   }
 
+  async function addCustomer(event: { preventDefault: () => void }) {
+    event.preventDefault();
+    const name = newCustomerName.trim();
+    const phone = newCustomerPhone.trim();
+    if (name.length < 2) {
+      setError("Enter the customer name.");
+      return;
+    }
+    if (phone && phone.length < 7) {
+      setError("Phone must be at least 7 digits.");
+      return;
+    }
+    setError(null);
+    setSavingCustomer(true);
+    try {
+      const created = await apiSend<{ id: string; name: string }>("post", "/customers", {
+        name,
+        ...(phone ? { phone } : {}),
+      });
+      setAddedCustomer({ id: created.id, name: created.name });
+      setCustomerId(created.id);
+      setCustomerQuery("");
+      setCustomerMenuOpen(false);
+      setNewCustomerName("");
+      setNewCustomerPhone("");
+      setShowNewCustomer(false);
+      toast.success(`${created.name} added and selected.`);
+      await client.invalidateQueries({ queryKey: ["customers"] });
+    } catch (err) {
+      setError(apiMessage(err));
+    } finally {
+      setSavingCustomer(false);
+    }
+  }
+
   async function completeSale() {
     if (!branchId || cart.length === 0 || busy) return;
     setError(null);
+    if (payFromWallet && !customerId) {
+      setError("Select a customer to pay from the wallet.");
+      return;
+    }
+    if (payFromWallet && requestedWalletMinor <= 0) {
+      setError("Enter the wallet amount to use.");
+      return;
+    }
+    if (payFromWallet && requestedWalletMinor > walletBalanceMinor) {
+      setError("Wallet amount is more than the wallet balance.");
+      return;
+    }
+    if (payFromWallet && requestedWalletMinor > totalMinor) {
+      setError("Wallet amount is more than the sale total.");
+      return;
+    }
+    if (bankMinor > dueAfterWalletMinor) {
+      setError("Bank amount is more than the amount still due.");
+      return;
+    }
+    if (shortfallMinor > 0 && !customerId) {
+      setError("Select or add a customer for the unpaid amount, or enter enough cash.");
+      return;
+    }
+    if (remainingCashMinor > 0 && addRemainingToWallet && !customerId) {
+      setError("Select or add a customer before saving the remaining cash in the wallet.");
+      return;
+    }
+    if (remainingCashMinor > 0 && addRemainingToWallet && !access.permissions.includes("wallet.topup")) {
+      setError("You do not have permission to add the remaining cash to the wallet.");
+      return;
+    }
     setBusy(true);
     try {
-      const cashMinor = rupeesToMinor(cash);
-      const bankMinor = rupeesToMinor(bank);
       const payments = [
-        ...(cashMinor > 0 ? [{ method: "cash" as const, amountMinor: cashMinor }] : []),
+        ...(walletPayMinor > 0 ? [{ method: "wallet" as const, amountMinor: walletPayMinor }] : []),
+        ...(cashAppliedMinor > 0 ? [{ method: "cash" as const, amountMinor: cashAppliedMinor }] : []),
         ...(bankMinor > 0 ? [{ method: "bank" as const, amountMinor: bankMinor }] : []),
       ];
       const sale = await apiSend<Sale>("post", "/pos/sales", {
@@ -145,12 +265,51 @@ export function PosPage({ access, business }: { access: Access; business: Busine
         lines: cart.map((line) => ({ variantId: line.variantId, quantity: String(line.quantity) })),
         payments,
       });
-      setReceipt(sale.receipt ? sale : await apiGet<Sale>(`/sales/${sale.id}`));
+      let nextWalletMinor = walletBalanceMinor - walletPayMinor;
+      if (remainingCashMinor > 0 && addRemainingToWallet && customerId) {
+        try {
+          const topped = await apiSend<{ walletMinor: number }>("post", "/wallets/topups", {
+            customerId,
+            amountMinor: remainingCashMinor,
+            method: "cash",
+          });
+          nextWalletMinor = topped.walletMinor;
+        } catch (err) {
+          const completed = sale.receipt ? sale : await apiGet<Sale>(`/sales/${sale.id}`);
+          setReceipt(completed);
+          setCart([]);
+          setBank("");
+          setCashTouched(false);
+          setPayFromWallet(false);
+          setWalletAmount("");
+          setWalletAmountTouched(false);
+          setError(`Sale saved. Wallet top-up failed: ${apiMessage(err)}`);
+          await client.invalidateQueries({ queryKey: ["sales"] });
+          await client.invalidateQueries({ queryKey: ["dashboard"] });
+          return;
+        }
+      }
+      const completed = sale.receipt ? sale : await apiGet<Sale>(`/sales/${sale.id}`);
+      setReceipt(completed);
       setCart([]);
       setBank("");
       setCashTouched(false);
+      setPayFromWallet(false);
+      setWalletAmount("");
+      setWalletAmountTouched(false);
+      setAddRemainingToWallet(false);
+      setWalletLeftMinor(customerId ? nextWalletMinor : null);
+      const receiptNumber = completed.receipt?.receiptNumber ?? completed.receiptNumber;
+      const saleMessage = receiptNumber ? `Sale saved. Receipt ${receiptNumber}.` : "Sale saved.";
+      toast.success(
+        remainingCashMinor > 0 && addRemainingToWallet
+          ? `${saleMessage} ${formatPkr(remainingCashMinor)} added to wallet.`
+          : saleMessage,
+      );
       await client.invalidateQueries({ queryKey: ["sales"] });
       await client.invalidateQueries({ queryKey: ["dashboard"] });
+      await client.invalidateQueries({ queryKey: ["customers"] });
+      if (customerId) await client.invalidateQueries({ queryKey: ["wallet", customerId] });
     } catch (err) {
       setError(apiMessage(err));
     } finally {
@@ -210,18 +369,95 @@ export function PosPage({ access, business }: { access: Access; business: Busine
               </Select>
             </Field>
             {access.permissions.includes("customers.read") ? (
-              <Field label="Customer">
-                <Select value={customerId} onChange={(event) => setCustomerId(event.target.value)}>
-                  <option value="">Walk-in</option>
-                  {(customers.data ?? []).map((customer) => (
-                    <option key={customer.id} value={customer.id}>
-                      {customer.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
+              <div className="pos-customer">
+                <span>Customer</span>
+                <div
+                  className="pos-customer-control"
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setCustomerMenuOpen(false);
+                  }}
+                >
+                  <Input
+                    value={customerMenuOpen ? customerQuery : selectedCustomer?.name ?? ""}
+                    placeholder="Walk-in"
+                    aria-label="Search customer by name"
+                    onFocus={() => {
+                      setCustomerMenuOpen(true);
+                      setCustomerQuery("");
+                    }}
+                    onChange={(event) => {
+                      setCustomerQuery(event.target.value);
+                      setCustomerMenuOpen(true);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") setCustomerMenuOpen(false);
+                    }}
+                  />
+                  <button type="button" className="pos-customer-search" onClick={() => setCustomerMenuOpen(true)}>
+                    Search
+                  </button>
+                  {access.permissions.includes("customers.manage") ? (
+                    <button
+                      type="button"
+                      className="pos-customer-add"
+                      aria-label={showNewCustomer ? "Close add customer" : "Add customer"}
+                      onClick={() => {
+                        setShowNewCustomer((open) => !open);
+                        setCustomerMenuOpen(false);
+                      }}
+                    >
+                      {showNewCustomer ? "Close" : "Add"}
+                    </button>
+                  ) : null}
+                  {customerMenuOpen ? (
+                    <div className="pos-customer-menu" role="listbox" aria-label="Customers">
+                      <button
+                        type="button"
+                        className={customerId === "" ? "active" : ""}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setCustomerId("");
+                          setCustomerQuery("");
+                          setCustomerMenuOpen(false);
+                        }}
+                      >
+                        Walk-in
+                      </button>
+                      {customerChoices.map((customer) => (
+                        <button
+                          key={customer.id}
+                          type="button"
+                          className={customer.id === customerId ? "active" : ""}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={() => {
+                            setCustomerId(customer.id);
+                            setCustomerQuery("");
+                            setCustomerMenuOpen(false);
+                          }}
+                        >
+                          {customer.name}
+                        </button>
+                      ))}
+                      {customerChoices.length === 0 ? <p>No customer with that name.</p> : null}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
             ) : null}
           </div>
+          {showNewCustomer && access.permissions.includes("customers.manage") ? (
+            <form className="pos-new-customer" onSubmit={(event) => void addCustomer(event)}>
+              <Field label="Name">
+                <Input value={newCustomerName} onChange={(event) => setNewCustomerName(event.target.value)} />
+              </Field>
+              <Field label="Phone">
+                <Input value={newCustomerPhone} onChange={(event) => setNewCustomerPhone(event.target.value)} />
+              </Field>
+              <Button type="submit" disabled={savingCustomer}>
+                {savingCustomer ? "Saving customer..." : "Save customer"}
+              </Button>
+            </form>
+          ) : null}
           <div className="category-row" role="tablist" aria-label="Product categories">
             <button type="button" className={`category-chip ${categoryId === "" ? "active" : ""}`} onClick={() => setCategoryId("")}>
               All
@@ -299,20 +535,104 @@ export function PosPage({ access, business }: { access: Access; business: Busine
             </div>
           </dl>
           <p className="muted">The server confirms the final price when the sale is saved.</p>
+          {customerId && access.permissions.includes("wallet.read") ? (
+            <div className="wallet-box">
+              <div>
+                <span>Wallet</span>
+                <strong>{wallet.isLoading ? "Loading..." : formatPkr(walletBalanceMinor)}</strong>
+              </div>
+              <label className="pos-check">
+                <input
+                  type="checkbox"
+                  checked={payFromWallet}
+                  disabled={walletBalanceMinor <= 0 || cart.length === 0}
+                  onChange={(event) => {
+                    setPayFromWallet(event.target.checked);
+                    setWalletAmountTouched(false);
+                    if (!event.target.checked) setWalletAmount("");
+                  }}
+                />
+                Pay from wallet
+              </label>
+              {payFromWallet ? (
+                <Field label="Wallet amount PKR">
+                  <Input
+                    value={walletAmount}
+                    onChange={(event) => {
+                      setWalletAmountTouched(true);
+                      setWalletAmount(event.target.value);
+                    }}
+                  />
+                </Field>
+              ) : null}
+              {payFromWallet ? <p>From wallet {formatPkr(walletPayMinor)}</p> : null}
+              {payFromWallet && dueAfterWalletMinor > 0 ? <p>Still to pay {formatPkr(dueAfterWalletMinor)}</p> : null}
+              <p>Wallet after this sale {formatPkr(walletAfterMinor)}</p>
+            </div>
+          ) : null}
+          <Field label="Cash received PKR">
+            <Input
+              value={cash}
+              onChange={(event) => {
+                setCashTouched(true);
+                setCash(event.target.value);
+              }}
+            />
+          </Field>
+          <dl className="sale-totals cash-summary">
+            <div>
+              <dt>Sale</dt>
+              <dd>{formatPkr(totalMinor)}</dd>
+            </div>
+            {walletPayMinor > 0 ? (
+              <div>
+                <dt>From wallet</dt>
+                <dd>{formatPkr(walletPayMinor)}</dd>
+              </div>
+            ) : null}
+            {bankMinor > 0 ? (
+              <div>
+                <dt>Bank</dt>
+                <dd>{formatPkr(bankMinor)}</dd>
+              </div>
+            ) : null}
+            <div>
+              <dt>Cash for sale</dt>
+              <dd>{formatPkr(cashAppliedMinor)}</dd>
+            </div>
+            <div>
+              <dt>Remaining</dt>
+              <dd>{formatPkr(remainingCashMinor)}</dd>
+            </div>
+            {shortfallMinor > 0 ? (
+              <div>
+                <dt>Udhar</dt>
+                <dd>{formatPkr(shortfallMinor)}</dd>
+              </div>
+            ) : null}
+          </dl>
+          {remainingCashMinor > 0 ? (
+            <label className="pos-check">
+              <input
+                type="checkbox"
+                checked={addRemainingToWallet}
+                disabled={!customerId || !access.permissions.includes("wallet.topup")}
+                onChange={(event) => setAddRemainingToWallet(event.target.checked)}
+              />
+              Add remaining to wallet
+            </label>
+          ) : null}
+          {remainingCashMinor > 0 && !customerId ? (
+            <p className="muted">Select or add a customer to save the remaining cash in the wallet. Otherwise it is change to return.</p>
+          ) : null}
+          {remainingCashMinor > 0 && customerId && !addRemainingToWallet ? (
+            <p className="muted">Change to return {formatPkr(remainingCashMinor)}</p>
+          ) : null}
           <button type="button" className="linkish" onClick={() => setShowPayOptions((open) => !open)}>
-            {showPayOptions ? "Hide payment options" : "Split or change payment"}
+            {showPayOptions ? "Hide bank payment" : "Add bank payment"}
           </button>
           {showPayOptions ? (
             <div className="pay-options">
-              <Field label="Cash PKR">
-                <Input
-                  value={cash}
-                  onChange={(event) => {
-                    setCashTouched(true);
-                    setCash(event.target.value);
-                  }}
-                />
-              </Field>
               <Field label="Bank PKR">
                 <Input value={bank} onChange={(event) => setBank(event.target.value)} />
               </Field>
@@ -324,6 +644,7 @@ export function PosPage({ access, business }: { access: Access; business: Busine
           {receipt ? (
             <Banner tone="success">
               Receipt {receipt.receiptNumber} · {formatPkr(receipt.totalMinor)}
+              {walletLeftMinor !== null ? ` · Wallet ${formatPkr(walletLeftMinor)}` : ""}
               <Button className="secondary" type="button" onClick={() => window.print()}>
                 Reprint
               </Button>
